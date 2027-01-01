@@ -2,6 +2,7 @@ package io.github.nixel2007.gramps;
 
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.util.concurrent.atomic.AtomicReference;
 
 import com.jayway.jsonpath.DocumentContext;
 import com.jayway.jsonpath.JsonPath;
@@ -42,12 +43,19 @@ public abstract class ServerTest {
 	@MockitoBean
 	private ClientIdMetadataDocumentResolver documents;
 
-	private final MockHttpSession browser = new MockHttpSession();
+	protected final RequestPostProcessor person = browser();
 
-	protected final RequestPostProcessor person = (request) -> {
-		request.setSession(this.browser);
-		return request;
-	};
+	/**
+	 * Like a real browser, it starts a new session when the server has ended the old one.
+	 */
+	protected static RequestPostProcessor browser() {
+		AtomicReference<MockHttpSession> session = new AtomicReference<>(new MockHttpSession());
+		return (request) -> {
+			request.setSession(
+					session.updateAndGet((current) -> current.isInvalid() ? new MockHttpSession() : current));
+			return request;
+		};
+	}
 
 	@BeforeEach
 	void claudePublishesItsDocument() throws Exception {
@@ -55,11 +63,19 @@ public abstract class ServerTest {
 	}
 
 	protected ResultActions open(String address) throws Exception {
-		return this.mvc.perform(get(URI.create(address)).accept(MediaType.TEXT_HTML).with(this.person));
+		return open(address, this.person);
+	}
+
+	protected ResultActions open(String address, RequestPostProcessor browser) throws Exception {
+		return this.mvc.perform(get(URI.create(address)).accept(MediaType.TEXT_HTML).with(browser));
 	}
 
 	protected ResultActions signIn(String username, String password) throws Exception {
-		return this.mvc.perform(post("/login").with(this.person)
+		return signIn(username, password, this.person);
+	}
+
+	protected ResultActions signIn(String username, String password, RequestPostProcessor browser) throws Exception {
+		return this.mvc.perform(post("/login").with(browser)
 			.with(csrf())
 			.param("username", username)
 			.param("password", password));

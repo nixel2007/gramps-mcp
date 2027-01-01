@@ -12,6 +12,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.transaction.support.TransactionOperations;
 import org.springframework.web.client.HttpClientErrorException;
 
 /**
@@ -44,10 +45,14 @@ public class GrampsAccounts {
 
 	private final ApplicationEventPublisher events;
 
-	GrampsAccounts(TokenApi api, SecretStore secrets, ApplicationEventPublisher events) {
+	private final TransactionOperations transaction;
+
+	GrampsAccounts(TokenApi api, SecretStore secrets, ApplicationEventPublisher events,
+			TransactionOperations transaction) {
 		this.api = api;
 		this.secrets = secrets;
 		this.events = events;
+		this.transaction = transaction;
 	}
 
 	/**
@@ -98,13 +103,23 @@ public class GrampsAccounts {
 			return oneAtATime(() -> this.api.refresh("Bearer " + refreshToken)).accessToken();
 		}
 		catch (HttpClientErrorException.Forbidden | HttpClientErrorException.Unauthorized ex) {
+			endSession(username, refreshToken);
+			throw new SignedOutException();
+		}
+	}
+
+	/**
+	 * In one transaction: a new session of the same person begins only after everything from
+	 * the old one is closed.
+	 */
+	private void endSession(String username, String refreshToken) {
+		this.transaction.executeWithoutResult((status) -> {
 			// Nothing is deleted if the person has signed in again in the meantime
 			if (this.secrets.delete(REFRESH_TOKEN + username, refreshToken)) {
 				log.info("Gramps Web has ended the session of an account");
 				this.events.publishEvent(new SessionEndedEvent(username));
 			}
-			throw new SignedOutException();
-		}
+		});
 	}
 
 	/**

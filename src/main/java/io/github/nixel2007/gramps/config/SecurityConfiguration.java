@@ -20,6 +20,8 @@ import org.springframework.security.authentication.ProviderManager;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.core.session.SessionRegistry;
+import org.springframework.security.core.session.SessionRegistryImpl;
 import org.springframework.security.oauth2.core.AuthorizationGrantType;
 import org.springframework.security.oauth2.core.ClientAuthenticationMethod;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
@@ -32,6 +34,7 @@ import org.springframework.security.oauth2.server.authorization.token.OAuth2Toke
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.LoginUrlAuthenticationEntryPoint;
 import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy;
+import org.springframework.security.web.session.HttpSessionEventPublisher;
 import org.springframework.security.web.util.matcher.MediaTypeRequestMatcher;
 
 import static org.springaicommunity.mcp.security.authorizationserver.config.McpAuthorizationServerConfigurer.mcpAuthorizationServer;
@@ -49,9 +52,27 @@ class SecurityConfiguration {
 	private static final String CONNECT = "/connect";
 
 	@Bean
+	SessionRegistry sessionRegistry() {
+		return new SessionRegistryImpl();
+	}
+
+	/**
+	 * Tells the registry which sessions no longer exist.
+	 */
+	@Bean
+	HttpSessionEventPublisher sessionEvents() {
+		return new HttpSessionEventPublisher();
+	}
+
+	@Bean
+	BrowserSessions browserSessions(SessionRegistry registry) {
+		return new BrowserSessions(registry);
+	}
+
+	@Bean
 	@Order(1)
 	SecurityFilterChain authorizationServer(HttpSecurity http, RegisteredClientRepository agents,
-			OAuth2AuthorizationService authorizations) {
+			OAuth2AuthorizationService authorizations, BrowserSessions browsers) {
 		// Not a bean, or Spring would use it for all tokens and all sign-ins
 		AgentRefreshTokens refreshTokens = new AgentRefreshTokens(agents, authorizations);
 		// An agent on the computer listens on a different port every time
@@ -79,6 +100,7 @@ class SecurityConfiguration {
 			.exceptionHandling((exceptions) -> exceptions.defaultAuthenticationEntryPointFor(
 					new LoginUrlAuthenticationEntryPoint(PagesConfiguration.LOGIN),
 					new MediaTypeRequestMatcher(MediaType.TEXT_HTML)))
+			.sessionManagement(browsers::watch)
 			.build();
 	}
 
@@ -122,7 +144,7 @@ class SecurityConfiguration {
 
 	@Bean
 	@Order(3)
-	SecurityFilterChain pages(HttpSecurity http, GrampsAccounts accounts) {
+	SecurityFilterChain pages(HttpSecurity http, GrampsAccounts accounts, BrowserSessions browsers) {
 		return http
 			.formLogin((login) -> login.loginPage(PagesConfiguration.LOGIN)
 				// Only for those who came straight to the sign-in page
@@ -140,6 +162,7 @@ class SecurityConfiguration {
 				.permitAll()
 				.anyRequest()
 				.authenticated())
+			.sessionManagement(browsers::watch)
 			.headers((headers) -> headers.referrerPolicy((referrer) -> referrer.policy(ReferrerPolicy.NO_REFERRER)))
 			.build();
 	}

@@ -17,8 +17,11 @@ import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.springframework.web.util.UriComponentsBuilder;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.allOf;
+import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
@@ -82,6 +85,12 @@ public record TestAgent(MockMvc mvc, String id, String callback) {
 	}
 
 	public String allow(String confirmationPage, RequestPostProcessor person) throws Exception {
+		this.mvc.perform(get(URI.create(confirmationPage)).with(person).accept(MediaType.TEXT_HTML))
+			.andExpect(status().isOk())
+			.andExpect(content().string(allOf(containsString("Claude</span> wants to connect"),
+					containsString("value=\"" + this.id + "\""),
+					containsString("name=\"state\" value=\"" + parameter(confirmationPage, "state") + "\""),
+					containsString("value=\"" + Agents.SCOPE + "\">Allow"))));
 		String callback = redirect(answer(confirmationPage, person, Agents.SCOPE));
 		assertThat(callback).startsWith(this.callback).contains("code=");
 		return callback;

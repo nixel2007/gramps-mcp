@@ -1,0 +1,257 @@
+package io.github.nixel2007.gramps.view;
+
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Stream;
+
+import io.github.nixel2007.gramps.api.Gramps;
+import io.github.nixel2007.gramps.api.GrampsTree;
+import io.github.nixel2007.gramps.api.RecordId;
+import io.github.nixel2007.gramps.api.RecordType;
+import io.github.nixel2007.gramps.view.PersonView.EventView;
+import io.github.nixel2007.gramps.view.PersonView.NoteView;
+import io.github.nixel2007.gramps.view.PersonView.ParentsView;
+import io.github.nixel2007.gramps.view.PersonView.Relative;
+import io.github.nixel2007.gramps.view.PersonView.SpouseView;
+import io.github.nixel2007.gramps.view.RecordView.ParticipantView;
+import io.github.nixel2007.gramps.view.SearchView.FoundView;
+
+import org.springframework.stereotype.Component;
+import org.springframework.util.StringUtils;
+
+/**
+ * Turns records of Gramps Web into what an agent and a person can read.
+ */
+@Component
+public class TreeReader {
+
+	private static final int PAGE_SIZE = 20;
+
+	private static final int MAX_USERS = 50;
+
+	private static final List<String> CONFIDENCE = List.of("Very Low", "Low", "Normal", "High", "Very High");
+
+	private final GrampsTree tree;
+
+	TreeReader(GrampsTree tree) {
+		this.tree = tree;
+	}
+
+	public PersonView person(String text) {
+		RecordId id = RecordId.parse(text).require(RecordType.PERSON);
+		Gramps.Entry entry = this.tree.read(id);
+		Gramps.Profile person = entry.profile();
+		id.requireName(Names.person(person), person.alternateNamesDisplay());
+		Map<String, Gramps.Entry> citations = citations(entry);
+		return new PersonView(Names.withId(entry.grampsId(), Names.person(person)), sex(person),
+				Names.orNull(person.alternateNamesDisplay()), events(entry, citations), parents(person),
+				Names.orNull(person.families().stream().map((family) -> spouse(family, entry.grampsId())).toList()),
+				sources(entry.citationList(), citations), notes(entry), media(entry), attributes(entry),
+				links(entry));
+	}
+
+	public FamilyView family(String text) {
+		RecordId id = RecordId.parse(text).require(RecordType.FAMILY);
+		Gramps.Entry entry = this.tree.read(id);
+		Gramps.Profile family = entry.profile();
+		id.requireName(Names.family(family), List.of());
+		Map<String, Gramps.Entry> citations = citations(entry);
+		return new FamilyView(Names.withId(entry.grampsId(), Names.family(family)), family.relationship(),
+				relative(family.father()), relative(family.mother()), relatives(family.children()),
+				events(entry, citations), sources(entry.citationList(), citations), notes(entry), media(entry),
+				attributes(entry));
+	}
+
+	public RecordView record(String text) {
+		RecordId id = RecordId.parse(text);
+		if (id.type() == RecordType.PERSON || id.type() == RecordType.FAMILY) {
+			throw new IllegalArgumentException(
+					id.id() + " is " + id.type().withArticle() + ": read it with get_" + id.type().label() + ".");
+		}
+		Gramps.Entry entry = this.tree.read(id);
+		Gramps.Profile profile = entry.profile();
+		Gramps.SourceProfile source = profile.source();
+		List<String> users = users(profile);
+		return new RecordView(Names.withId(entry.grampsId(), Names.record(entry)), id.type(),
+				(entry.type() != null) ? entry.type() : profile.type(), Names.textOrNull(profile.date()),
+				Names.textOrNull(profile.place()), Names.textOrNull(entry.description()),
+				Names.textOrNull(entry.author()), Names.textOrNull(entry.pubinfo()),
+				(source != null) ? Names.withId(source.grampsId(), source.title()) : null,
+				Names.textOrNull(entry.page()), confidence(entry), coordinates(entry), entry.mime(),
+				(entry.text() != null) ? entry.text().string() : null,
+				Names.orNull(profile.parentPlaces()
+					.stream()
+					.map((place) -> Names.withId(place.grampsId(), place.name()))
+					.toList()),
+				participants(profile), sources(entry.citationList(), citations(entry)), notes(entry), media(entry),
+				attributes(entry), links(entry), Names.orNull(users.stream().limit(MAX_USERS).toList()),
+				(users.size() > MAX_USERS) ? users.size() : null);
+	}
+
+	public SearchView search(String query, RecordType type, int page) {
+		if (page < 1) {
+			throw new IllegalArgumentException("Pages are counted from 1.");
+		}
+		GrampsTree.Page answer = this.tree.search(query, type, page, PAGE_SIZE);
+		return new SearchView(answer.total(), page, answer.found().stream().map(TreeReader::found).toList());
+	}
+
+	private static FoundView found(Gramps.Found found) {
+		Gramps.Entry entry = found.object();
+		Gramps.Profile profile = entry.profile();
+		String record = Names.withId(entry.grampsId(), Names.record(entry));
+		if (profile == null) {
+			return new FoundView(found.objectType(), record, null, null, null, null);
+		}
+		return new FoundView(found.objectType(), record, Names.textOrNull(profile.date()),
+				Names.textOrNull(profile.place()), Names.when(profile.birth()), Names.when(profile.death()));
+	}
+
+	/**
+	 * Gramps Web shows events of a person or a family without IDs, but in the same order in
+	 * which it lists the records themselves.
+	 */
+	private static List<EventView> events(Gramps.Entry entry, Map<String, Gramps.Entry> citations) {
+		List<Gramps.Entry> records = entry.extended().events();
+		List<Gramps.Profile> shown = entry.profile().events();
+		List<EventView> events = new ArrayList<>();
+		for (int i = 0; i < records.size(); i++) {
+			Gramps.Entry record = records.get(i);
+			Gramps.Profile event = shown.get(i);
+			events.add(new EventView(Names.withId(record.grampsId(), record.type()), Names.textOrNull(event.date()),
+					Names.textOrNull(event.place()), event.role(), Names.textOrNull(record.description()),
+					sources(record.citationList(), citations)));
+		}
+		return Names.orNull(events);
+	}
+
+	private static List<ParentsView> parents(Gramps.Profile person) {
+		return Names.orNull(
+				Stream.concat(Stream.ofNullable(person.primaryParentFamily()), person.otherParentFamilies().stream())
+					.filter((family) -> family.grampsId() != null)
+					.map((family) -> new ParentsView(Names.withId(family.grampsId(), Names.family(family)),
+							relative(family.father()), relative(family.mother()),
+							relatives(family.children()
+								.stream()
+								.filter((child) -> !Objects.equals(child.grampsId(), person.grampsId()))
+								.toList())))
+					.toList());
+	}
+
+	private static SpouseView spouse(Gramps.Profile family, String person) {
+		Gramps.Profile spouse = (family.father() != null && person.equals(family.father().grampsId()))
+				? family.mother() : family.father();
+		return new SpouseView(Names.withId(family.grampsId(), Names.family(family)), family.relationship(),
+				relative(spouse), Names.when(family.marriage()), relatives(family.children()));
+	}
+
+	private static List<Relative> relatives(List<Gramps.Profile> people) {
+		return Names.orNull(people.stream().map(TreeReader::relative).toList());
+	}
+
+	private static Relative relative(Gramps.Profile person) {
+		return (person != null && person.grampsId() != null)
+				? new Relative(Names.withId(person.grampsId(), Names.person(person)), Names.when(person.birth()),
+						Names.when(person.death()))
+				: null;
+	}
+
+	/**
+	 * Citations of the record and of its events. The record itself has only their handles.
+	 */
+	private Map<String, Gramps.Entry> citations(Gramps.Entry entry) {
+		Set<String> handles = new LinkedHashSet<>(entry.citationList());
+		entry.extended().events().forEach((event) -> handles.addAll(event.citationList()));
+		return this.tree.citations(handles);
+	}
+
+	private static List<String> sources(List<String> handles, Map<String, Gramps.Entry> citations) {
+		return Names.orNull(handles.stream()
+			.map(citations::get)
+			.filter(Objects::nonNull)
+			.map((citation) -> Names.withId(citation.grampsId(), Names.citation(citation.profile())))
+			.toList());
+	}
+
+	private static List<NoteView> notes(Gramps.Entry entry) {
+		return Names.orNull(entry.extended()
+			.notes()
+			.stream()
+			.map((note) -> new NoteView(Names.withId(note.grampsId(), Names.record(note)), note.type()))
+			.toList());
+	}
+
+	private static List<String> media(Gramps.Entry entry) {
+		return Names.orNull(entry.extended()
+			.media()
+			.stream()
+			.map((file) -> Names.withId(file.grampsId(), Names.record(file)))
+			.toList());
+	}
+
+	private static List<String> attributes(Gramps.Entry entry) {
+		return Names.orNull(entry.attributeList()
+			.stream()
+			.map((attribute) -> attribute.type() + ": " + attribute.value())
+			.toList());
+	}
+
+	private static List<String> links(Gramps.Entry entry) {
+		return Names.orNull(entry.urls()
+			.stream()
+			.map((url) -> StringUtils.hasText(url.desc()) ? url.path() + " " + url.desc() : url.path())
+			.toList());
+	}
+
+	private static List<ParticipantView> participants(Gramps.Profile event) {
+		if (event.participants() == null) {
+			return null;
+		}
+		return Names.orNull(Stream
+			.concat(event.participants()
+				.people()
+				.stream()
+				.map((one) -> new ParticipantView(Names.withId(one.person().grampsId(), Names.person(one.person())),
+						null, one.role())),
+					event.participants()
+						.families()
+						.stream()
+						.map((one) -> new ParticipantView(null,
+								Names.withId(one.family().grampsId(), Names.family(one.family())), one.role())))
+			.toList());
+	}
+
+	private static List<String> users(Gramps.Profile profile) {
+		return profile.references()
+			.values()
+			.stream()
+			.flatMap(List::stream)
+			.map((user) -> Names.withId(user.grampsId(), Names.profile(user)))
+			.filter(Objects::nonNull)
+			.toList();
+	}
+
+	private static String sex(Gramps.Profile person) {
+		return switch (person.sex()) {
+			case "M" -> "male";
+			case "F" -> "female";
+			case "X" -> "other";
+			default -> "unknown";
+		};
+	}
+
+	private static String confidence(Gramps.Entry citation) {
+		Integer level = citation.confidence();
+		return (level != null && level >= 0 && level < CONFIDENCE.size()) ? CONFIDENCE.get(level) : null;
+	}
+
+	private static String coordinates(Gramps.Entry place) {
+		return (StringUtils.hasText(place.lat()) && StringUtils.hasText(place.longitude()))
+				? place.lat() + ", " + place.longitude() : null;
+	}
+
+}

@@ -13,7 +13,10 @@ import java.util.stream.Collectors;
  */
 public record RecordId(RecordType type, String id, String name) {
 
-	private static final Pattern NOT_LETTERS = Pattern.compile("[^\\p{L}]+");
+	/**
+	 * Numbers count too: books and archive files often differ only in them.
+	 */
+	private static final Pattern BETWEEN_WORDS = Pattern.compile("[^\\p{L}\\p{N}]+");
 
 	/**
 	 * @param type the ID does not tell it: everybody may set up their own format of IDs
@@ -53,7 +56,7 @@ public record RecordId(RecordType type, String id, String name) {
 	}
 
 	private static Set<String> words(String text) {
-		return Arrays.stream(NOT_LETTERS.split(text.toLowerCase(Locale.ROOT).replace('ё', 'е')))
+		return Arrays.stream(BETWEEN_WORDS.split(text.toLowerCase(Locale.ROOT).replace('ё', 'е')))
 			.filter((word) -> !word.isEmpty())
 			.collect(Collectors.toSet());
 	}

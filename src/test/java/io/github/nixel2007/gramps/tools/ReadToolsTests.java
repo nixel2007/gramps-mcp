@@ -103,6 +103,20 @@ class ReadToolsTests extends FakeGrampsTest {
 		assertThat(error("get_record", "{\"record\": \"E1656 Marriage\"}")).startsWith("E1656 is Birth");
 	}
 
+	/**
+	 * Archive files and church books often differ only in numbers.
+	 */
+	@Test
+	void numbersInTheNameAreCheckedToo() throws Exception {
+		GRAMPS.answer("/sources/?gramps_id=S0000", "source-S0000.json");
+		GRAMPS.answer("/citations/", "citations-of-I0044.json");
+
+		assertThat(call("get_record", "{\"record\": \"S0000 Baptize registry 1850 - 1867\"}").<String>read("$.type"))
+			.isEqualTo("SOURCE");
+		assertThat(error("get_record", "{\"record\": \"S0000 Baptize registry 1900 - 1910\"}"))
+			.startsWith("S0000 is Baptize registry 1850 - 1867 Great Falls Church, not");
+	}
+
 	@Test
 	void unknownRecordIsNamedInTheError() throws Exception {
 		assertThat(error("get_person", "{\"person\": \"I9999\"}")).startsWith("There is no person I9999 in the tree.");

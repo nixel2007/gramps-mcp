@@ -4,6 +4,7 @@ import java.util.function.Consumer;
 
 import io.github.nixel2007.gramps.account.GrampsAccounts;
 import io.github.nixel2007.gramps.account.GrampsSignIn;
+import io.github.nixel2007.gramps.agent.AgentConnections;
 import io.github.nixel2007.gramps.agent.AgentRefreshTokens;
 import io.github.nixel2007.gramps.agent.AgentRequestConverter;
 import io.github.nixel2007.gramps.agent.Agents;
@@ -21,8 +22,6 @@ import org.springframework.security.config.annotation.web.configurers.AbstractHt
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.oauth2.core.AuthorizationGrantType;
 import org.springframework.security.oauth2.core.ClientAuthenticationMethod;
-import org.springframework.security.oauth2.jwt.BadJwtException;
-import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.server.authorization.OAuth2AuthorizationServerMetadata;
 import org.springframework.security.oauth2.server.authorization.OAuth2AuthorizationService;
@@ -104,7 +103,7 @@ class SecurityConfiguration {
 	@Bean
 	@Order(2)
 	SecurityFilterChain mcpServer(HttpSecurity http, JwtDecoder jwtDecoder, AppProperties properties,
-			GrampsAccounts accounts) {
+			AgentConnections connections) {
 		return http.securityMatcher("/mcp", "/mcp/**", "/.well-known/oauth-protected-resource/**")
 			.authorizeHttpRequests((requests) -> requests.anyRequest().authenticated())
 			.with(mcpServerOAuth2(), (mcp) -> {
@@ -113,26 +112,12 @@ class SecurityConfiguration {
 						(metadata) -> metadata.authorizationServer(properties.publicUrl())
 							.resourceName("Gramps")
 							.scope(Agents.SCOPE));
-				mcp.jwtDecoder(onlySignedIn(jwtDecoder, accounts));
+				mcp.jwtDecoder(connections.onlyConnected(jwtDecoder));
 				mcp.validateAudienceClaim(true);
 			})
 			.csrf(AbstractHttpConfigurer::disable)
 			.sessionManagement((session) -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 			.build();
-	}
-
-	/**
-	 * Tokens live longer than a session in Gramps Web may last. The refusal makes the agent
-	 * offer to connect again.
-	 */
-	private static JwtDecoder onlySignedIn(JwtDecoder decoder, GrampsAccounts accounts) {
-		return (token) -> {
-			Jwt jwt = decoder.decode(token);
-			if (!accounts.isSignedIn(jwt.getSubject())) {
-				throw new BadJwtException("This account has to sign in again");
-			}
-			return jwt;
-		};
 	}
 
 	@Bean

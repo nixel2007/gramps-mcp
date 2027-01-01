@@ -28,16 +28,23 @@ public class GrampsTree {
 	public Gramps.Entry read(RecordId record) {
 		List<Gramps.Entry> found;
 		try {
-			found = this.api.byId(this.account.authorization(), record.type().collection(), record.id());
+			found = this.account
+				.ask((authorization) -> this.api.byId(authorization, record.type().collection(), record.id()));
 		}
 		catch (HttpClientErrorException.NotFound ex) {
 			found = List.of();
 		}
 		if (found.isEmpty()) {
-			throw new IllegalArgumentException(
-					"There is no " + record.type().label() + " " + record.id() + " in the tree.");
+			throw new IllegalArgumentException("There is no " + record.type().label() + " " + record.id()
+					+ " in the tree. " + hint(record));
 		}
 		return found.getFirst();
+	}
+
+	private static String hint(RecordId record) {
+		RecordType usual = RecordType.ofUsualId(record.id());
+		return (usual != null && usual != record.type()) ? "It looks like the ID of " + usual.withArticle() + "."
+				: "Start with the ID, as in I0044 Lewis Garner. search_tree finds it by the name.";
 	}
 
 	/**
@@ -49,8 +56,9 @@ public class GrampsTree {
 		}
 		Map<String, Gramps.Entry> citations = new LinkedHashMap<>();
 		for (Collection<String> part : parts(List.copyOf(handles))) {
-			this.api
-				.byHandles(this.account.authorization(), RecordType.CITATION.collection(), String.join(",", part))
+			this.account
+				.ask((authorization) -> this.api.byHandles(authorization, RecordType.CITATION.collection(),
+						String.join(",", part)))
 				.forEach((citation) -> citations.put(citation.handle(), citation));
 		}
 		return citations;
@@ -67,8 +75,8 @@ public class GrampsTree {
 	}
 
 	public Page search(String query, RecordType type, int page, int pageSize) {
-		ResponseEntity<List<Gramps.Found>> answer = this.api.search(this.account.authorization(), query,
-				(type != null) ? type.label() : null, page, pageSize);
+		ResponseEntity<List<Gramps.Found>> answer = this.account.ask((authorization) -> this.api.search(authorization,
+				query, (type != null) ? type.label() : null, page, pageSize));
 		String total = answer.getHeaders().getFirst("X-Total-Count");
 		List<Gramps.Found> found = (answer.getBody() != null) ? answer.getBody() : List.of();
 		return new Page((total != null) ? Integer.parseInt(total) : found.size(), found);

@@ -61,9 +61,11 @@ class ReadTools {
 					+ "are get_person and get_family.",
 			annotations = @McpTool.McpAnnotations(readOnlyHint = true, destructiveHint = false, idempotentHint = true,
 					openWorldHint = false))
-	RecordView getRecord(@McpToolParam(description = "ID, alone or with the name, e.g. E1656 Birth",
-			required = true) String record) {
-		return this.tree.record(record);
+	RecordView getRecord(
+			@McpToolParam(description = "ID, alone or with the name, e.g. E1656 Birth", required = true) String record,
+			@McpToolParam(description = "Kind of the record. Needed only if the IDs of the tree have their own format "
+					+ "and not the usual letter with digits", required = false) RecordType type) {
+		return this.tree.record(record, type);
 	}
 
 }

@@ -42,7 +42,7 @@ public class TreeReader {
 	}
 
 	public PersonView person(String text) {
-		RecordId id = RecordId.parse(text).require(RecordType.PERSON);
+		RecordId id = RecordId.parse(text, RecordType.PERSON);
 		Gramps.Entry entry = this.tree.read(id);
 		Gramps.Profile person = entry.profile();
 		id.requireName(Names.person(person), person.alternateNamesDisplay());
@@ -55,7 +55,7 @@ public class TreeReader {
 	}
 
 	public FamilyView family(String text) {
-		RecordId id = RecordId.parse(text).require(RecordType.FAMILY);
+		RecordId id = RecordId.parse(text, RecordType.FAMILY);
 		Gramps.Entry entry = this.tree.read(id);
 		Gramps.Profile family = entry.profile();
 		id.requireName(Names.family(family), List.of());
@@ -66,14 +66,16 @@ public class TreeReader {
 				attributes(entry));
 	}
 
-	public RecordView record(String text) {
-		RecordId id = RecordId.parse(text);
+	public RecordView record(String text, RecordType type) {
+		RecordId id = (type != null) ? RecordId.parse(text, type) : RecordId.parse(text);
 		if (id.type() == RecordType.PERSON || id.type() == RecordType.FAMILY) {
 			throw new IllegalArgumentException(
 					id.id() + " is " + id.type().withArticle() + ": read it with get_" + id.type().label() + ".");
 		}
 		Gramps.Entry entry = this.tree.read(id);
 		Gramps.Profile profile = entry.profile();
+		// A person sees only the kind of an event next to its ID
+		id.requireName(Names.record(entry), Stream.ofNullable(entry.type()).toList());
 		Gramps.SourceProfile source = profile.source();
 		List<String> users = users(profile);
 		return new RecordView(Names.withId(entry.grampsId(), Names.record(entry)), id.type(),

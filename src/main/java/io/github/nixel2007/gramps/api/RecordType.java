@@ -3,7 +3,7 @@ package io.github.nixel2007.gramps.api;
 import java.util.Arrays;
 
 /**
- * Kinds of records in a tree. A Gramps ID starts with the letter of its kind.
+ * Kinds of records in a tree. By default a Gramps ID starts with the letter of its kind.
  */
 public enum RecordType {
 
@@ -23,8 +23,14 @@ public enum RecordType {
 		this.withArticle = withArticle;
 	}
 
-	static RecordType ofLetter(char letter) {
-		return Arrays.stream(values()).filter((type) -> type.letter == letter).findFirst().orElse(null);
+	/**
+	 * @return null if the ID does not look like the ones that Gramps makes by default
+	 */
+	static RecordType ofUsualId(String id) {
+		if (!id.matches("[A-Z]\\d+")) {
+			return null;
+		}
+		return Arrays.stream(values()).filter((type) -> type.letter == id.charAt(0)).findFirst().orElse(null);
 	}
 
 	/**

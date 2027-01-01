@@ -11,6 +11,10 @@ public interface SecretStore {
 
 	void save(String name, String value);
 
-	void delete(String name);
+	/**
+	 * Deletes the secret only if it still has this value.
+	 * @return whether it was deleted
+	 */
+	boolean delete(String name, String value);
 
 }

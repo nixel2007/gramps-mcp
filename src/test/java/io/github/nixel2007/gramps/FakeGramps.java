@@ -10,6 +10,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 
+import com.jayway.jsonpath.JsonPath;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 
@@ -26,15 +27,13 @@ public final class FakeGramps {
 
 	public static final String PASSWORD = "tester-password";
 
-	private static final String REFRESH_TOKEN = "refresh-token-of-tester";
-
 	private final HttpServer server;
 
 	private final Map<String, Answer> answers = new ConcurrentHashMap<>();
 
 	private final List<String> requests = new CopyOnWriteArrayList<>();
 
-	private volatile boolean passwordChanged;
+	private volatile int passwordChanges;
 
 	private volatile int refusalsLeft;
 
@@ -70,10 +69,22 @@ public final class FakeGramps {
 	}
 
 	/**
-	 * Gramps Web then refuses the refresh tokens it has issued before.
+	 * Gramps Web then refuses the refresh tokens it has issued before. The new password is
+	 * the same here to keep the tests short.
 	 */
 	public void changePassword() {
-		this.passwordChanged = true;
+		this.passwordChanges++;
+	}
+
+	private String refreshToken() {
+		return "refresh-token-" + this.passwordChanges;
+	}
+
+	/**
+	 * For example because Gramps Web has restarted with another key.
+	 */
+	public void endAccessTokens() {
+		this.accessTokens++;
 	}
 
 	/**
@@ -88,7 +99,6 @@ public final class FakeGramps {
 	}
 
 	public void reset() {
-		this.passwordChanged = false;
 		this.refusalsLeft = 0;
 		this.answers.clear();
 		this.requests.clear();
@@ -99,14 +109,14 @@ public final class FakeGramps {
 		if (isTooOften(exchange)) {
 			return;
 		}
-		if (!body.contains("\"" + USERNAME + "\"") || !body.contains("\"" + PASSWORD + "\"")) {
+		if (!USERNAME.equals(JsonPath.read(body, "$.username")) || !PASSWORD.equals(JsonPath.read(body, "$.password"))) {
 			send(exchange, 403, """
 					{"error": {"code": 403, "message": "Invalid username or password", "type": "invalid_credentials"}}
 					""");
 			return;
 		}
 		send(exchange, 200,
-				"{\"access_token\": \"" + nextAccessToken() + "\", \"refresh_token\": \"" + REFRESH_TOKEN + "\"}");
+				"{\"access_token\": \"" + nextAccessToken() + "\", \"refresh_token\": \"" + refreshToken() + "\"}");
 	}
 
 	private void refresh(HttpExchange exchange) throws IOException {
@@ -114,7 +124,7 @@ public final class FakeGramps {
 		if (isTooOften(exchange)) {
 			return;
 		}
-		if (this.passwordChanged || !("Bearer " + REFRESH_TOKEN).equals(authorization(exchange))) {
+		if (!("Bearer " + refreshToken()).equals(authorization(exchange))) {
 			send(exchange, 403, "{\"error\": {\"code\": 403, \"message\": \"Token has been revoked\"}}");
 			return;
 		}

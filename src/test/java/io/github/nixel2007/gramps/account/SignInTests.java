@@ -1,11 +1,13 @@
 package io.github.nixel2007.gramps.account;
 
+import com.jayway.jsonpath.JsonPath;
 import io.github.nixel2007.gramps.FakeGramps;
 import io.github.nixel2007.gramps.FakeGrampsTest;
 import io.github.nixel2007.gramps.agent.TestAgent;
 import org.junit.jupiter.api.Test;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.oauth2.server.authorization.OAuth2AuthorizationService;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
@@ -26,6 +28,9 @@ class SignInTests extends FakeGrampsTest {
 
 	@Autowired
 	private GrampsAccounts accounts;
+
+	@Autowired
+	private OAuth2AuthorizationService authorizations;
 
 	@Test
 	void closedPageAsksForGrampsAccountAndThenOpens() throws Exception {
@@ -92,6 +97,8 @@ class SignInTests extends FakeGrampsTest {
 	void accessTokenIsKeptForSeveralRequests() throws Exception {
 		signIn(FakeGramps.USERNAME, FakeGramps.PASSWORD);
 
+		GRAMPS.requests().clear();
+
 		String token = this.accounts.accessToken(FakeGramps.USERNAME);
 
 		assertThat(this.accounts.accessToken(FakeGramps.USERNAME)).isEqualTo(token);
@@ -135,8 +142,58 @@ class SignInTests extends FakeGrampsTest {
 		claude.refresh(tokens).andExpect(status().isBadRequest());
 	}
 
+	/**
+	 * A password is changed when somebody else knows it, and their agents must not come back
+	 * together with the owner.
+	 */
+	@Test
+	void signInAfterPasswordChangeDoesNotBringOldAgentsBack() throws Exception {
+		signIn(FakeGramps.USERNAME, FakeGramps.PASSWORD);
+		TestAgent claude = TestAgent.claude(this.mvc);
+		String tokens = claude.connectAndGetTokens(this.person);
+		GRAMPS.changePassword();
+
+		signIn(FakeGramps.USERNAME, FakeGramps.PASSWORD).andExpect(status().is3xxRedirection());
+
+		listTools(accessToken(tokens)).andExpect(status().isUnauthorized());
+		claude.refresh(tokens).andExpect(status().isBadRequest());
+		listTools(claude.connect(this.person)).andExpect(status().isOk());
+	}
+
+	@Test
+	void anotherSignInKeepsAgentsConnected() throws Exception {
+		signIn(FakeGramps.USERNAME, FakeGramps.PASSWORD);
+		String token = TestAgent.claude(this.mvc).connect(this.person);
+
+		signIn(FakeGramps.USERNAME, FakeGramps.PASSWORD);
+
+		listTools(token).andExpect(status().isOk());
+	}
+
+	@Test
+	void refreshedConnectionKeepsTheTokenInUse() throws Exception {
+		signIn(FakeGramps.USERNAME, FakeGramps.PASSWORD);
+		TestAgent claude = TestAgent.claude(this.mvc);
+		String tokens = claude.connectAndGetTokens(this.person);
+
+		claude.refreshed(tokens);
+
+		listTools(accessToken(tokens)).andExpect(status().isOk());
+	}
+
+	@Test
+	void closedConnectionStopsWorkingAtOnce() throws Exception {
+		signIn(FakeGramps.USERNAME, FakeGramps.PASSWORD);
+		String tokens = TestAgent.claude(this.mvc).connectAndGetTokens(this.person);
+		String id = JsonPath.<String>read(tokens, "$.refresh_token").split("\\.")[0];
+
+		this.authorizations.remove(this.authorizations.findById(id));
+
+		listTools(accessToken(tokens)).andExpect(status().isUnauthorized());
+	}
+
 	private static String accessToken(String tokens) {
-		return com.jayway.jsonpath.JsonPath.read(tokens, "$.access_token");
+		return JsonPath.read(tokens, "$.access_token");
 	}
 
 }

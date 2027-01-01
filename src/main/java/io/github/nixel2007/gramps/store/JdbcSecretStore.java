@@ -29,8 +29,8 @@ class JdbcSecretStore implements SecretStore {
 	}
 
 	@Override
-	public void delete(String name) {
-		this.jdbc.update("DELETE FROM secret WHERE name = ?", name);
+	public boolean delete(String name, String value) {
+		return this.jdbc.update("DELETE FROM secret WHERE name = ? AND content = ?", name, value) > 0;
 	}
 
 }

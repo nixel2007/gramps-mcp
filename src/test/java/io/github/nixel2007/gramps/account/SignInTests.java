@@ -1,5 +1,14 @@
 package io.github.nixel2007.gramps.account;
 
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
+
 import com.jayway.jsonpath.JsonPath;
 import io.github.nixel2007.gramps.FakeGramps;
 import io.github.nixel2007.gramps.FakeGrampsTest;
@@ -7,7 +16,13 @@ import io.github.nixel2007.gramps.agent.TestAgent;
 import org.junit.jupiter.api.Test;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationListener;
+import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.context.PayloadApplicationEvent;
+import org.springframework.core.Ordered;
+import org.springframework.security.oauth2.server.authorization.OAuth2Authorization;
 import org.springframework.security.oauth2.server.authorization.OAuth2AuthorizationService;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
@@ -31,6 +46,9 @@ class SignInTests extends FakeGrampsTest {
 
 	@Autowired
 	private OAuth2AuthorizationService authorizations;
+
+	@Autowired
+	private ConfigurableApplicationContext context;
 
 	@Test
 	void closedPageAsksForGrampsAccountAndThenOpens() throws Exception {
@@ -185,11 +203,152 @@ class SignInTests extends FakeGrampsTest {
 	void closedConnectionStopsWorkingAtOnce() throws Exception {
 		signIn(FakeGramps.USERNAME, FakeGramps.PASSWORD);
 		String tokens = TestAgent.claude(this.mvc).connectAndGetTokens(this.person);
-		String id = JsonPath.<String>read(tokens, "$.refresh_token").split("\\.")[0];
 
-		this.authorizations.remove(this.authorizations.findById(id));
+		this.authorizations.remove(this.authorizations.findById(connection(tokens)));
 
 		listTools(accessToken(tokens)).andExpect(status().isUnauthorized());
+	}
+
+	/**
+	 * Otherwise an agent connects without a password and then cannot read anything.
+	 */
+	@Test
+	void browserHasToSignInAgainAfterPasswordChange() throws Exception {
+		signIn(FakeGramps.USERNAME, FakeGramps.PASSWORD);
+		endSession();
+		String request = TestAgent.claude(this.mvc).authorizeUri().build().encode().toUriString();
+
+		String sameRequest = TestAgent.redirect(open(request));
+		assertThat(sameRequest).endsWith(request);
+		assertThat(TestAgent.redirect(open(sameRequest))).endsWith("/login");
+
+		assertThat(TestAgent.redirect(signIn(FakeGramps.USERNAME, FakeGramps.PASSWORD)))
+			.contains("/oauth2/authorize?");
+		listTools(TestAgent.claude(this.mvc).connect(this.person)).andExpect(status().isOk());
+	}
+
+	/**
+	 * The browser of somebody who knew the old password must not get the new session.
+	 */
+	@Test
+	void signInAfterPasswordChangeDoesNotLetOtherBrowsersIn() throws Exception {
+		RequestPostProcessor stranger = browser();
+		signIn(FakeGramps.USERNAME, FakeGramps.PASSWORD, stranger);
+		TestAgent claude = TestAgent.claude(this.mvc);
+		GRAMPS.changePassword();
+
+		signIn(FakeGramps.USERNAME, FakeGramps.PASSWORD);
+
+		assertThat(TestAgent.redirect(claude.request(stranger))).doesNotContain("/connect?");
+		assertThat(TestAgent.redirect(claude.request(stranger))).endsWith("/login");
+		listTools(claude.connect(this.person)).andExpect(status().isOk());
+	}
+
+	@Test
+	void answerAfterPasswordChangeLeadsToSignIn() throws Exception {
+		signIn(FakeGramps.USERNAME, FakeGramps.PASSWORD);
+		TestAgent claude = TestAgent.claude(this.mvc);
+		String confirmation = claude.askedToConfirm(this.person);
+		endSession();
+
+		assertThat(TestAgent.redirect(claude.answer(confirmation, this.person, "gramps"))).endsWith("/login");
+	}
+
+	/**
+	 * The agent refreshes its token at the very moment when the connection is closed.
+	 */
+	@Test
+	void closedConnectionIsNotBroughtBackByLateSave() throws Exception {
+		signIn(FakeGramps.USERNAME, FakeGramps.PASSWORD);
+		String tokens = TestAgent.claude(this.mvc).connectAndGetTokens(this.person);
+		OAuth2Authorization beingRefreshed = this.authorizations.findById(connection(tokens));
+		endSession();
+
+		this.authorizations.save(beingRefreshed);
+
+		assertThat(this.authorizations.findById(connection(tokens))).isNull();
+		listTools(accessToken(tokens)).andExpect(status().isUnauthorized());
+	}
+
+	/**
+	 * The owner signs in from two browsers and connects an agent in one of them, while the
+	 * other is still closing the connections of the old session.
+	 */
+	@Test
+	void endOfOldSessionDoesNotCloseNewConnections() throws Exception {
+		signIn(FakeGramps.USERNAME, FakeGramps.PASSWORD);
+		RequestPostProcessor owner = browser();
+		AtomicReference<Future<String>> newConnection = new AtomicReference<>();
+		try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
+			WhenSessionEnds listener = new WhenSessionEnds(() -> {
+				newConnection.set(executor.submit(() -> {
+					signIn(FakeGramps.USERNAME, FakeGramps.PASSWORD, owner);
+					return TestAgent.claude(this.mvc).connect(owner);
+				}));
+				waitAMoment(newConnection.get());
+			});
+			this.context.addApplicationListener(listener);
+			GRAMPS.changePassword();
+			try {
+				signIn(FakeGramps.USERNAME, FakeGramps.PASSWORD);
+			}
+			finally {
+				this.context.removeApplicationListener(listener);
+			}
+
+			listTools(newConnection.get().get(10, TimeUnit.SECONDS)).andExpect(status().isOk());
+		}
+	}
+
+	private static void waitAMoment(Future<String> future) {
+		try {
+			future.get(1, TimeUnit.SECONDS);
+		}
+		catch (TimeoutException ex) {
+			// It goes on after the old session has ended
+		}
+		catch (InterruptedException | ExecutionException ex) {
+			throw new IllegalStateException(ex);
+		}
+	}
+
+	private void endSession() {
+		this.accounts.forgetAccessTokens();
+		GRAMPS.changePassword();
+		assertThatExceptionOfType(SignedOutException.class)
+			.isThrownBy(() -> this.accounts.accessToken(FakeGramps.USERNAME));
+	}
+
+	private static String connection(String tokens) {
+		return JsonPath.<String>read(tokens, "$.refresh_token").split("\\.")[0];
+	}
+
+	/**
+	 * Runs once, before the server itself learns about the end of the session.
+	 */
+	private static final class WhenSessionEnds
+			implements ApplicationListener<PayloadApplicationEvent<SessionEndedEvent>>, Ordered {
+
+		private final AtomicBoolean done = new AtomicBoolean();
+
+		private final Runnable action;
+
+		private WhenSessionEnds(Runnable action) {
+			this.action = action;
+		}
+
+		@Override
+		public void onApplicationEvent(PayloadApplicationEvent<SessionEndedEvent> event) {
+			if (this.done.compareAndSet(false, true)) {
+				this.action.run();
+			}
+		}
+
+		@Override
+		public int getOrder() {
+			return Ordered.HIGHEST_PRECEDENCE;
+		}
+
 	}
 
 	private static String accessToken(String tokens) {

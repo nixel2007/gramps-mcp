@@ -17,9 +17,9 @@ import io.github.nixel2007.gramps.config.AppProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.JdbcOperations;
-import org.springframework.security.oauth2.server.authorization.JdbcOAuth2AuthorizationService;
 import org.springframework.security.oauth2.server.authorization.OAuth2AuthorizationService;
 import org.springframework.security.oauth2.server.authorization.client.RegisteredClientRepository;
+import org.springframework.transaction.support.TransactionOperations;
 
 /**
  * State that must survive a restart: people's Gramps Web tokens, the signing key and the
@@ -54,8 +54,9 @@ class StoreConfiguration {
 	}
 
 	@Bean
-	OAuth2AuthorizationService authorizationService(JdbcOperations jdbc, RegisteredClientRepository clients) {
-		return new JdbcOAuth2AuthorizationService(jdbc, clients);
+	OAuth2AuthorizationService authorizationService(JdbcOperations jdbc, RegisteredClientRepository agents,
+			TransactionOperations transaction) {
+		return new AgentAuthorizations(jdbc, agents, transaction);
 	}
 
 	@Bean

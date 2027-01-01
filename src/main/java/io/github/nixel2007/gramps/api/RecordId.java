@@ -4,7 +4,6 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
-import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -14,26 +13,27 @@ import java.util.stream.Collectors;
  */
 public record RecordId(RecordType type, String id, String name) {
 
-	private static final Pattern FORMAT = Pattern.compile("\\s*([A-Z])(\\d+)(?:\\s+(.*?))?\\s*", Pattern.DOTALL);
-
 	private static final Pattern NOT_LETTERS = Pattern.compile("[^\\p{L}]+");
 
-	public static RecordId parse(String text) {
-		Matcher matcher = FORMAT.matcher(text);
-		RecordType type = matcher.matches() ? RecordType.ofLetter(matcher.group(1).charAt(0)) : null;
-		if (type == null) {
-			throw new IllegalArgumentException("\"" + text
-					+ "\" does not start with a Gramps ID such as I0044. Find the record with search_tree first.");
-		}
-		return new RecordId(type, matcher.group(1) + matcher.group(2), matcher.group(3));
+	/**
+	 * @param type the ID does not tell it: everybody may set up their own format of IDs
+	 */
+	public static RecordId parse(String text, RecordType type) {
+		String[] parts = text.strip().split("\\s+", 2);
+		return new RecordId(type, parts[0], (parts.length > 1) ? parts[1] : null);
 	}
 
-	public RecordId require(RecordType expected) {
-		if (this.type != expected) {
-			throw new IllegalArgumentException(
-					this.id + " is " + this.type.withArticle() + ", not " + expected.withArticle() + ".");
+	/**
+	 * Takes the type from the ID, which is possible if it has the usual format.
+	 */
+	public static RecordId parse(String text) {
+		RecordId id = parse(text, null);
+		RecordType type = RecordType.ofUsualId(id.id());
+		if (type == null) {
+			throw new IllegalArgumentException("The ID " + id.id() + " does not tell the kind of the record. "
+					+ "Give the kind in type, or find the record with search_tree.");
 		}
-		return this;
+		return new RecordId(type, id.id(), id.name());
 	}
 
 	/**

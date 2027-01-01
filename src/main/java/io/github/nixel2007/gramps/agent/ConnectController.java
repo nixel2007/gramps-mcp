@@ -64,9 +64,11 @@ class ConnectController {
 			String redirectUri = (request != null && StringUtils.hasText(request.getRedirectUri()))
 					? request.getRedirectUri() : agent.getRedirectUris().iterator().next();
 			URI destination = URI.create(redirectUri);
+			// A program on this computer may have an address of its own kind, without a host
+			boolean onThisComputer = destination.getHost() == null || LOOPBACK.contains(destination.getHost());
 			return new Question(agent.getClientName(), URI.create(agent.getClientId()).getAuthority(),
-					destination.getAuthority(), LOOPBACK.contains(destination.getHost()), agent.getClientId(), state,
-					Agents.SCOPE);
+					(destination.getAuthority() != null) ? destination.getAuthority() : redirectUri, onThisComputer,
+					agent.getClientId(), state, Agents.SCOPE);
 		}
 
 	}

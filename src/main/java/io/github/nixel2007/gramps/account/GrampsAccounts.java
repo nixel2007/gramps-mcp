@@ -11,6 +11,7 @@ import io.github.nixel2007.gramps.store.SecretStore;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.web.client.HttpClientErrorException;
 
 /**
@@ -41,9 +42,12 @@ public class GrampsAccounts {
 
 	private final SecretStore secrets;
 
-	GrampsAccounts(TokenApi api, SecretStore secrets) {
+	private final ApplicationEventPublisher events;
+
+	GrampsAccounts(TokenApi api, SecretStore secrets, ApplicationEventPublisher events) {
 		this.api = api;
 		this.secrets = secrets;
+		this.events = events;
 	}
 
 	/**
@@ -58,9 +62,26 @@ public class GrampsAccounts {
 				| HttpClientErrorException.UnprocessableContent ex) {
 			return false;
 		}
+		endSessionIfRevoked(username);
 		this.secrets.save(REFRESH_TOKEN + username, tokens.refreshToken());
 		this.accessTokens.put(username, tokens.accessToken());
 		return true;
+	}
+
+	/**
+	 * Without this check agents that were connected before a change of the password would
+	 * get the new session.
+	 */
+	private void endSessionIfRevoked(String username) {
+		if (!isSignedIn(username)) {
+			return;
+		}
+		try {
+			refresh(username);
+		}
+		catch (SignedOutException ex) {
+			// The session is over, and a new one begins
+		}
 	}
 
 	/**
@@ -77,10 +98,20 @@ public class GrampsAccounts {
 			return oneAtATime(() -> this.api.refresh("Bearer " + refreshToken)).accessToken();
 		}
 		catch (HttpClientErrorException.Forbidden | HttpClientErrorException.Unauthorized ex) {
-			log.info("Gramps Web has ended the session of an account");
-			this.secrets.delete(REFRESH_TOKEN + username);
+			// Nothing is deleted if the person has signed in again in the meantime
+			if (this.secrets.delete(REFRESH_TOKEN + username, refreshToken)) {
+				log.info("Gramps Web has ended the session of an account");
+				this.events.publishEvent(new SessionEndedEvent(username));
+			}
 			throw new SignedOutException();
 		}
+	}
+
+	/**
+	 * Gramps Web does not accept this access token although it should still be valid.
+	 */
+	void refused(String username, String accessToken) {
+		this.accessTokens.asMap().remove(username, accessToken);
 	}
 
 	private synchronized Tokens oneAtATime(Supplier<Tokens> request) {

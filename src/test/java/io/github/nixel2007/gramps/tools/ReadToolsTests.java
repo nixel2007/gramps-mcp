@@ -95,11 +95,44 @@ class ReadToolsTests extends FakeGrampsTest {
 	}
 
 	@Test
+	void nameOfOtherRecordsIsCheckedToo() throws Exception {
+		GRAMPS.answer("/events/?gramps_id=E1656", "event-E1656.json");
+		GRAMPS.answer("/citations/", "citations-of-I0044.json");
+
+		assertThat(call("get_record", "{\"record\": \"E1656 Birth\"}").<String>read("$.kind")).isEqualTo("Birth");
+		assertThat(error("get_record", "{\"record\": \"E1656 Marriage\"}")).startsWith("E1656 is Birth");
+	}
+
+	@Test
 	void unknownRecordIsNamedInTheError() throws Exception {
-		assertThat(error("get_person", "{\"person\": \"I9999\"}")).isEqualTo("There is no person I9999 in the tree.");
+		assertThat(error("get_person", "{\"person\": \"I9999\"}")).startsWith("There is no person I9999 in the tree.");
 		assertThat(error("get_person", "{\"person\": \"Lewis Garner\"}"))
-			.startsWith("\"Lewis Garner\" does not start with a Gramps ID");
-		assertThat(error("get_person", "{\"person\": \"F0017\"}")).isEqualTo("F0017 is a family, not a person.");
+			.startsWith("There is no person Lewis in the tree.")
+			.contains("search_tree");
+	}
+
+	/**
+	 * Everybody may set up their own format of IDs in Gramps.
+	 */
+	@Test
+	void idCanHaveAnyFormat() throws Exception {
+		GRAMPS.answer("/people/?gramps_id=PER/44-a", "person-I0044.json");
+		GRAMPS.answer("/sources/?gramps_id=BOOK7", "source-S0000.json");
+		GRAMPS.answer("/citations/", "citations-of-I0044.json");
+
+		assertThat(call("get_person", "{\"person\": \"PER/44-a Lewis Garner\"}").<String>read("$.person"))
+			.isEqualTo(LEWIS);
+		assertThat(call("get_record", "{\"record\": \"BOOK7\", \"type\": \"SOURCE\"}").<String>read("$.type"))
+			.isEqualTo("SOURCE");
+		assertThat(error("get_record", "{\"record\": \"BOOK7\"}")).contains("type");
+	}
+
+	@Test
+	void refusedAccessTokenIsReplacedDuringTheCall() throws Exception {
+		lewisIsInTheTree();
+		GRAMPS.endAccessTokens();
+
+		assertThat(call("get_person", "{\"person\": \"I0044\"}").<String>read("$.person")).isEqualTo(LEWIS);
 	}
 
 	@Test

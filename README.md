@@ -60,10 +60,10 @@ docker run -p 8080:8080 --user root -v gramps-mcp:/data -e APP_DATA_DIR=/data \
 
 ```sh
 npm install --no-save railway
-railway login
-railway link
-railway config plan
-railway config apply
+npx railway login
+npx railway link
+npx railway config plan
+npx railway config apply
 ```
 
 After the first `apply`, generate a public domain for the service and set `APP_GRAMPS_URL` and `APP_SECRET` in the dashboard. Later, read the plan before you apply it: it must not delete or replace the volume, because the database is there.

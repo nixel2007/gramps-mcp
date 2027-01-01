@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Gramps MCP</title>
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <style>
+    body { font: 16px/1.5 system-ui, sans-serif; max-width: 34rem; margin: 2rem auto; padding: 0 1rem; }
+    code { overflow-wrap: anywhere; }
+    button { font: inherit; padding: .5rem 1rem; }
+  </style>
+</head>
+<body>
+<h1>Gramps MCP</h1>
+<p>You are signed in to <a th:href="${gramps}" th:text="${gramps}">Gramps Web</a> as
+  <strong th:text="${username}">username</strong>.</p>
+<p>To connect an agent, add this address to it as a remote MCP server:</p>
+<p><code th:text="${address}">https://example.com/mcp</code></p>
+<form method="post" th:action="@{/logout}"><button>Sign out of this page</button></form>
+</body>
+</html>

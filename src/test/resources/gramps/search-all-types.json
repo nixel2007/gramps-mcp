@@ -1,0 +1,251 @@
+[
+  {
+    "handle": "b39fe2e143d1e599450",
+    "object": {
+      "change": 1288511124,
+      "format": 0,
+      "gramps_id": "N0009",
+      "handle": "b39fe2e143d1e599450",
+      "private": false,
+      "tag_list": [
+        "bb80c2b235b0a1b3f49"
+      ],
+      "text": {
+        "string": "Ask librarian for key to the microfilm closet of Great Falls church, it is closed normally",
+        "tags": [
+          {
+            "name": "link",
+            "ranges": [
+              [
+                49,
+                60
+              ]
+            ],
+            "value": "gramps://Place/handle/ONUJQCG42LU6VBX8IT"
+          }
+        ]
+      },
+      "type": "Repository Note"
+    },
+    "object_type": "note",
+    "rank": 3,
+    "score": 6.898179508717694
+  },
+  {
+    "handle": "ONUJQCG42LU6VBX8IT",
+    "object": {
+      "alt_loc": [],
+      "alt_names": [],
+      "change": 1234373372,
+      "citation_list": [],
+      "code": "",
+      "gramps_id": "P1435",
+      "handle": "ONUJQCG42LU6VBX8IT",
+      "lat": "",
+      "long": "",
+      "media_list": [],
+      "name": {
+        "date": {
+          "calendar": 0,
+          "dateval": [
+            0,
+            0,
+            0,
+            false
+          ],
+          "format": null,
+          "modifier": 0,
+          "newyear": 0,
+          "quality": 0,
+          "sortval": 0,
+          "text": "",
+          "year": 0
+        },
+        "lang": "",
+        "value": "Great Falls"
+      },
+      "note_list": [],
+      "place_type": "City",
+      "placeref_list": [
+        {
+          "date": {
+            "calendar": 0,
+            "dateval": [
+              0,
+              0,
+              0,
+              false
+            ],
+            "format": null,
+            "modifier": 0,
+            "newyear": 0,
+            "quality": 0,
+            "sortval": 0,
+            "text": "",
+            "year": 0
+          },
+          "ref": "c96587263fa4a79ed027159d88e"
+        }
+      ],
+      "private": false,
+      "profile": {
+        "alternate_names": [],
+        "alternate_place_names": [],
+        "direct_parent_places": [
+          {
+            "date_str": "",
+            "place": {
+              "alternate_names": [],
+              "alternate_place_names": [],
+              "gramps_id": "P0066",
+              "lat": 0,
+              "long": 0,
+              "name": "MT",
+              "type": "State"
+            }
+          }
+        ],
+        "gramps_id": "P1435",
+        "lat": 0,
+        "long": 0,
+        "name": "Great Falls",
+        "parent_places": [
+          {
+            "alternate_names": [],
+            "alternate_place_names": [],
+            "gramps_id": "P0066",
+            "lat": 0,
+            "long": 0,
+            "name": "MT",
+            "type": "State"
+          },
+          {
+            "alternate_names": [],
+            "alternate_place_names": [],
+            "gramps_id": "P0957",
+            "lat": 0,
+            "long": 0,
+            "name": "USA",
+            "type": "Country"
+          }
+        ],
+        "type": "City"
+      },
+      "tag_list": [],
+      "title": "Great Falls, MT",
+      "urls": []
+    },
+    "object_type": "place",
+    "rank": 0,
+    "score": 17.51442532900309
+  },
+  {
+    "handle": "b39fe38593f3f8c4f12",
+    "object": {
+      "address_list": [
+        {
+          "citation_list": [],
+          "city": "Great Falls",
+          "country": "USA",
+          "county": "",
+          "date": {
+            "calendar": 0,
+            "dateval": [
+              0,
+              0,
+              0,
+              false
+            ],
+            "format": null,
+            "modifier": 0,
+            "newyear": 0,
+            "quality": 0,
+            "sortval": 0,
+            "text": "",
+            "year": 0
+          },
+          "locality": "",
+          "note_list": [],
+          "phone": "",
+          "postal": "",
+          "private": false,
+          "state": "MT",
+          "street": "Bookstore street 5"
+        }
+      ],
+      "change": 1234370614,
+      "gramps_id": "R0000",
+      "handle": "b39fe38593f3f8c4f12",
+      "name": "Public Library Great Falls",
+      "note_list": [
+        "b39fe2e143d1e599450"
+      ],
+      "private": false,
+      "profile": {
+        "addresses": [
+          {
+            "date_str": ""
+          }
+        ],
+        "gramps_id": "R0000",
+        "handle": "b39fe38593f3f8c4f12",
+        "name": "Public Library Great Falls",
+        "type": "Library"
+      },
+      "tag_list": [],
+      "type": "Library",
+      "urls": [
+        {
+          "desc": "",
+          "path": "http://great-falls.org",
+          "private": false,
+          "type": "Web Home"
+        }
+      ]
+    },
+    "object_type": "repository",
+    "rank": 1,
+    "score": 14.511526410367907
+  },
+  {
+    "handle": "b39fe3f390e30bd2b99",
+    "object": {
+      "abbrev": "BR-GFC 1850",
+      "attribute_list": [],
+      "author": "Priests of Great Falls Church 1850 - 1867",
+      "change": 1234371690,
+      "gramps_id": "S0000",
+      "handle": "b39fe3f390e30bd2b99",
+      "media_list": [
+        {
+          "attribute_list": [],
+          "citation_list": [],
+          "note_list": [],
+          "private": false,
+          "rect": [],
+          "ref": "b39fe1cfc1305ac4a21"
+        }
+      ],
+      "note_list": [
+        "b39feb55e1173f4a699",
+        "b39fedb8a051544689c"
+      ],
+      "private": false,
+      "pubinfo": "Microfilm Public Library Great Falls",
+      "reporef_list": [
+        {
+          "call_number": "32Z-345",
+          "media_type": "Microfilm",
+          "note_list": [],
+          "private": false,
+          "ref": "b39fe38593f3f8c4f12"
+        }
+      ],
+      "tag_list": [],
+      "title": "Baptize registry 1850 - 1867 Great Falls Church"
+    },
+    "object_type": "source",
+    "rank": 2,
+    "score": 12.308870753837676
+  }
+]

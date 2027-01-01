@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sign in to Gramps</title>
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <style>
+    body { font: 16px/1.5 system-ui, sans-serif; max-width: 34rem; margin: 2rem auto; padding: 0 1rem; }
+    label { display: block; margin-top: .8rem; }
+    input, button { font: inherit; width: 100%; box-sizing: border-box; padding: .6rem; }
+    button { margin-top: 1rem; }
+    [role=alert] { border-left: 4px solid #b45309; padding-left: .8rem; }
+  </style>
+</head>
+<body>
+<h1>Sign in with your Gramps Web account</h1>
+<p>This server passes the password to your Gramps Web to check it and does not keep it.</p>
+<p role="alert" th:if="${param.error}">Wrong user name or password.</p>
+<p role="alert" th:if="${param.unavailable}">Gramps Web does not answer. Try again in a minute.</p>
+<form method="post" th:action="@{/login}">
+  <label for="username">User name</label>
+  <input id="username" name="username" autocomplete="username" autocapitalize="none" required autofocus>
+  <label for="password">Password</label>
+  <input id="password" type="password" name="password" autocomplete="current-password" required>
+  <button>Sign in</button>
+</form>
+</body>
+</html>

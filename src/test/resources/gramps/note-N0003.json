@@ -1,0 +1,56 @@
+[
+  {
+    "change": 1185438865,
+    "extended": {
+      "tags": []
+    },
+    "format": 0,
+    "gramps_id": "N0003",
+    "handle": "ac380498c020c7bcdc7",
+    "private": false,
+    "profile": {
+      "references": {
+        "person": [
+          {
+            "addresses": [
+              {
+                "date_str": "2000-01-02"
+              }
+            ],
+            "alternate_names_display": [
+              "Garner, Louis",
+              "Garner, Louie"
+            ],
+            "birth": {
+              "date": "1855-06-21",
+              "place": "Great Falls, MT, USA",
+              "place_name": "Great Falls",
+              "summary": "Birth - Garner von Zieliński, Lewis Anderson Sr",
+              "type": "Birth"
+            },
+            "death": {
+              "date": "1911-06-28",
+              "place": "Twin Falls, Twin Falls, ID, USA",
+              "place_name": "Twin Falls",
+              "summary": "Death - Garner von Zieliński, Lewis Anderson Sr",
+              "type": "Death"
+            },
+            "gramps_id": "I0044",
+            "handle": "GNUJQCL9MD64AM56OH",
+            "name_display": "Garner von Zieliński, Lewis Anderson Sr",
+            "name_given": "Lewis Anderson",
+            "name_suffix": "Sr",
+            "name_surname": "Garner von Zieliński",
+            "sex": "M"
+          }
+        ]
+      }
+    },
+    "tag_list": [],
+    "text": {
+      "string": "We have committed to synergistically disseminate resource-leveling methods of empowerment to set us apart from the competition. We envision to globally integrate inexpensive paradigms and professionally engineer timely technology while promoting personal employee growth. Our mission is to assertively build world-class methods of empowerment so that we may professionally promote parallel services to set us apart from the competition. It's our responsibility to dramatically maintain value-added services as well as to professionally simplify principle-centered technology for 100% customer satisfaction.\n\nThanks to the Mission Statement Generator from http://www.dilbert.com.",
+      "tags": []
+    },
+    "type": "Person Note"
+  }
+]

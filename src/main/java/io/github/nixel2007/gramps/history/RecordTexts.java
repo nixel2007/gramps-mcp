@@ -2,9 +2,7 @@ package io.github.nixel2007.gramps.history;
 
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.EnumMap;
 import java.util.HashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -31,17 +29,7 @@ import org.springframework.util.StringUtils;
 @Component
 public class RecordTexts {
 
-	/**
-	 * Fields with handles of other records.
-	 */
-	private static final Map<String, RecordType> LINKS = Map.ofEntries(Map.entry("father_handle", RecordType.PERSON),
-			Map.entry("mother_handle", RecordType.PERSON), Map.entry("child_ref_list", RecordType.PERSON),
-			Map.entry("person_ref_list", RecordType.PERSON), Map.entry("family_list", RecordType.FAMILY),
-			Map.entry("parent_family_list", RecordType.FAMILY), Map.entry("event_ref_list", RecordType.EVENT),
-			Map.entry("citation_list", RecordType.CITATION), Map.entry("note_list", RecordType.NOTE),
-			Map.entry("media_list", RecordType.MEDIA), Map.entry("place", RecordType.PLACE),
-			Map.entry("placeref_list", RecordType.PLACE), Map.entry("source_handle", RecordType.SOURCE),
-			Map.entry("reporef_list", RecordType.REPOSITORY));
+	private static final Map<String, RecordType> LINKS = RecordLinks.FIELDS;
 
 	/**
 	 * The same words that the other tools use. A field without one keeps its own name.
@@ -88,7 +76,7 @@ public class RecordTexts {
 	 */
 	private final Map<String, Map<String, String>> kindNames = new ConcurrentHashMap<>();
 
-	RecordTexts(TreeReader reader, GrampsTree tree) {
+	public RecordTexts(TreeReader reader, GrampsTree tree) {
 		this.reader = reader;
 		this.tree = tree;
 	}
@@ -109,10 +97,11 @@ public class RecordTexts {
 		private final Map<String, String> records = new HashMap<>();
 
 		private Texts(Collection<RecordChange> changes) {
-			Map<RecordType, Set<String>> linked = new EnumMap<>(RecordType.class);
+			RecordLinks linked = new RecordLinks();
 			changes.forEach((change) -> collectLinks(change, linked));
-			changes.forEach((change) -> linked.values().forEach((handles) -> handles.remove(change.handle())));
-			linked.forEach((type, handles) -> this.records.putAll(RecordTexts.this.reader.labels(type, handles)));
+			linked.removeAll(changes.stream().map(RecordChange::handle).toList());
+			linked.handles()
+				.forEach((type, handles) -> this.records.putAll(RecordTexts.this.reader.labels(type, handles)));
 			// Names of families and citations are made of others
 			changes.stream().filter((change) -> !isComposed(change)).forEach(this::remember);
 			changes.stream().filter(Texts::isComposed).forEach(this::remember);
@@ -272,7 +261,7 @@ public class RecordTexts {
 
 	}
 
-	private static void collectLinks(RecordChange change, Map<RecordType, Set<String>> linked) {
+	private static void collectLinks(RecordChange change, RecordLinks linked) {
 		List<String> fields = new ArrayList<>(List.of("father_handle", "mother_handle", "source_handle"));
 		if (!change.isNew() && !change.isGone()) {
 			fields.addAll(changedFields(change));
@@ -280,14 +269,8 @@ public class RecordTexts {
 		for (String field : fields) {
 			RecordType type = LINKS.get(field);
 			if (type != null) {
-				Set<String> handles = linked.computeIfAbsent(type, (key) -> new LinkedHashSet<>());
-				Stream.of(change.before(), change.after())
-					.map((record) -> record.get(field))
-					.flatMap((value) -> (value instanceof List<?> list) ? list.stream() : Stream.ofNullable(value))
-					.map((value) -> (value instanceof Map<?, ?> link) ? link.get("ref") : value)
-					.map(String.class::cast)
-					.filter(StringUtils::hasText)
-					.forEach(handles::add);
+				linked.add(type, change.before().get(field));
+				linked.add(type, change.after().get(field));
 			}
 		}
 	}

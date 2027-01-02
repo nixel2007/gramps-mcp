@@ -125,7 +125,10 @@ public final class DateText {
 		if (year == 0 && month == 0 && day == 0) {
 			return null;
 		}
-		return year + ((month != 0) ? "-%02d".formatted(month) : "") + ((day != 0) ? "-%02d".formatted(day) : "");
+		if (day != 0) {
+			return year + "-%02d-%02d".formatted(month, day);
+		}
+		return year + ((month != 0) ? "-%02d".formatted(month) : "");
 	}
 
 	/**

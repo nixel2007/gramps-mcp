@@ -134,6 +134,50 @@ class HistoryToolsTests extends LiveToolsTest {
 		assertThat(read("get_person", "person", id(person)).<String>read("$.person")).isEqualTo(person);
 	}
 
+	/**
+	 * Gramps Web compares only the record itself and would leave the event with a link to
+	 * nowhere.
+	 */
+	@Test
+	void newRecordThatOthersUseStays() throws Exception {
+		String place = create("create_place", "{\"name\": \"Демкино\", \"type\": \"Village\"}");
+		int creation = lastEdit(id(place));
+		String person = person("Егор", "Пробный");
+		change("add_event", "{\"record\": \"" + person + "\", \"event\": {\"type\": \"Birth\", \"place\": \"" + place
+				+ "\"}}");
+
+		assertThat(error("undo_edit", "{\"edit\": " + creation + "}")).contains(eventsOf(person).getFirst())
+			.contains("Nothing is undone");
+		assertThat(read("get_record", "record", id(place)).<String>read("$.record")).isEqualTo(place);
+	}
+
+	@Test
+	void linkToRecordDeletedSinceDoesNotComeBack() throws Exception {
+		String person = person("Егор", "Пробный");
+		String note = create("add_note", "{\"text\": \"О Егоре\", \"attachTo\": [\"" + person + "\"]}");
+		change("detach", "{\"record\": \"" + person + "\", \"items\": [\"" + note + "\"]}");
+		int detaching = lastEdit(id(person));
+		change("delete_records", "{\"records\": [\"" + note + "\"]}");
+		int deletion = change("get_history", "{}").read("$.edits[0].number");
+
+		assertThat(error("undo_edit", "{\"edit\": " + detaching + "}")).contains(note)
+			.contains("Nothing is undone")
+			.contains("edit " + deletion);
+		assertThat(read("get_person", "person", person).<Map<String, Object>>read("$")).doesNotContainKey("notes");
+	}
+
+	@Test
+	void laterDeletionIsNamed() throws Exception {
+		String person = person("Егор", "Пробный");
+		change("edit_person", "{\"person\": \"" + person + "\", \"givenName\": \"Георгий\"}");
+		int edit = lastEdit(id(person));
+		change("delete_records", "{\"records\": [\"" + id(person) + "\"]}");
+		int deletion = change("get_history", "{}").read("$.edits[0].number");
+
+		assertThat(error("undo_edit", "{\"edit\": " + edit + "}")).contains(id(person) + " Георгий Пробный")
+			.contains("edit " + deletion);
+	}
+
 	@Test
 	void unknownEditIsReported() throws Exception {
 		assertThat(error("undo_edit", "{\"edit\": 999999999}")).contains("There is no edit 999999999")

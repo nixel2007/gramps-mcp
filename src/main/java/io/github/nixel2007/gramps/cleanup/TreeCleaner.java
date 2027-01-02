@@ -6,10 +6,11 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import io.github.nixel2007.gramps.api.GrampsEdits;
 import io.github.nixel2007.gramps.api.GrampsHistory;
@@ -72,24 +73,57 @@ public class TreeCleaner {
 		Map<String, Known> doomed = new LinkedHashMap<>();
 		this.editor.find(records).forEach((record) -> doomed.put(record.handle(), record));
 		this.edits.requireEditor();
-		requireUnused(doomed, evenIfUsed);
+		// An empty family goes together with its last person, so what it has matters too
+		List<Known> families = requireUnused(doomed, evenIfUsed).stream()
+			.filter((user) -> user.type() == RecordType.FAMILY)
+			.toList();
 		Map<RecordType, Set<String>> attached = new EnumMap<>(RecordType.class);
-		doomed.values()
+		Stream.concat(doomed.values().stream(), families.stream())
 			.forEach((record) -> this.reader.attached(record)
 				.forEach((type, handles) -> attached.computeIfAbsent(type, (key) -> new LinkedHashSet<>())
 					.addAll(handles)));
-
-		List<RecordChange> changes = RecordChange.merged(delete(doomed));
-		RecordTexts.Texts names = this.texts.of(changes);
-		Set<String> gone = changes.stream()
-			.filter(RecordChange::isGone)
-			.map(RecordChange::handle)
-			.collect(Collectors.toSet());
-		return ChangeView.ofMany(Action.DELETED, names.records(changes.stream().filter(RecordChange::isGone)), null,
-				names.records(changes.stream().filter((change) -> !change.isGone())), unused(attached, gone), null);
+		return deleted(RecordChange.merged(delete(doomed)), attached, doomed);
 	}
 
-	private void requireUnused(Map<String, Known> doomed, boolean evenIfUsed) {
+	/**
+	 * By this time the records are deleted, so a failure here is not a failure of the
+	 * deletion.
+	 */
+	private ChangeView deleted(List<RecordChange> changes, Map<RecordType, Set<String>> attached,
+			Map<String, Known> doomed) {
+		try {
+			RecordTexts.Texts names = this.texts.of(changes);
+			Set<String> gone = changes.stream()
+				.filter(RecordChange::isGone)
+				.map(RecordChange::handle)
+				.collect(Collectors.toSet());
+			return ChangeView.ofMany(Action.DELETED, names.records(changes.stream().filter(RecordChange::isGone)),
+					null, names.records(changes.stream().filter((change) -> !change.isGone())),
+					unused(attached, gone), null);
+		}
+		catch (RestClientException ex) {
+			return ChangeView.ofMany(Action.DELETED, gone(changes, doomed), null, null, null,
+					List.of("The records are deleted, do not repeat it. But what is left without them could not be "
+							+ "read: " + ex.getMessage()));
+		}
+	}
+
+	/**
+	 * @return deleted records, named without asking Gramps Web
+	 */
+	private static List<String> gone(List<RecordChange> changes, Map<String, Known> doomed) {
+		return changes.stream().filter(RecordChange::isGone).map((change) -> {
+			Known record = doomed.get(change.handle());
+			return (record != null) ? record.record()
+					: change.kind().toLowerCase(Locale.ROOT) + " " + change.grampsId();
+		}).toList();
+	}
+
+	/**
+	 * @return other records that link to these
+	 */
+	private List<Known> requireUnused(Map<String, Known> doomed, boolean evenIfUsed) {
+		List<Known> all = new ArrayList<>();
 		List<String> used = new ArrayList<>();
 		for (Known record : doomed.values()) {
 			List<Known> users = this.reader.users(record)
@@ -101,6 +135,7 @@ public class TreeCleaner {
 				throw new IllegalArgumentException("Nothing is deleted. These places are in " + record.record() + ": "
 						+ named(smaller) + ". Put them into another place with edit_place first.");
 			}
+			all.addAll(users);
 			if (!users.isEmpty()) {
 				used.add(record.record() + " is used by " + named(users));
 			}
@@ -110,6 +145,7 @@ public class TreeCleaner {
 					+ String.join(". ", used) + ". Delete them in the same call, or repeat it with evenIfUsed if the "
 					+ "links are not needed.");
 		}
+		return all.stream().distinct().toList();
 	}
 
 	private static String named(List<Known> records) {
@@ -137,13 +173,8 @@ public class TreeCleaner {
 
 	private static IllegalStateException halfDone(List<RecordChange> changes, Map<String, Known> doomed,
 			RuntimeException reason) {
-		String deleted = changes.stream()
-			.filter(RecordChange::isGone)
-			.map((change) -> doomed.get(change.handle()))
-			.filter(Objects::nonNull)
-			.map(Known::record)
-			.collect(Collectors.joining(", "));
-		return new IllegalStateException("Only a part is deleted: " + deleted + ". Then Gramps Web failed: "
+		return new IllegalStateException("Only a part is deleted: "
+				+ String.join(", ", gone(RecordChange.merged(changes), doomed)) + ". Then Gramps Web failed: "
 				+ reason.getMessage() + ". Repeat the call for the rest, or undo the deletion with undo_edit.", reason);
 	}
 
@@ -173,7 +204,7 @@ public class TreeCleaner {
 		Map<String, String> options = (kept.type() == RecordType.FAMILY) ? parents(kept, gone) : Map.of();
 		ChangeView merged = this.editor.changeBy(kept.type(), kept.id(), Action.MERGED,
 				() -> this.edits.merge(kept.type(), kept.handle(), gone.handle(), options));
-		return merged.withDeleted(deletedByMerge(kept, gone));
+		return merged.withDeleted(deletedByMerge(gone));
 	}
 
 	/**
@@ -202,12 +233,13 @@ public class TreeCleaner {
 	}
 
 	/**
-	 * Gramps Web does not tell it, but writes it into the history. By this time the records
-	 * are merged, so a failure here is not a failure of the merge.
+	 * Gramps Web does not tell it, but writes it into the history. The last edit of the
+	 * duplicate is this merge, while the record that stays may have been changed again. By this
+	 * time the records are merged, so a failure here is not a failure of the merge.
 	 */
-	private List<String> deletedByMerge(Known kept, Known gone) {
+	private List<String> deletedByMerge(Known gone) {
 		try {
-			int number = this.history.edits(RecordChange.kind(kept.type()), kept.handle(), 1, 1)
+			int number = this.history.edits(RecordChange.kind(gone.type()), gone.handle(), 1, 1)
 				.edits()
 				.getFirst()
 				.number();

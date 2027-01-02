@@ -1,6 +1,7 @@
 package io.github.nixel2007.gramps.view;
 
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -146,17 +147,24 @@ public class TreeReader {
 	 * @return records that link to this one
 	 */
 	public List<Known> users(Known record) {
-		Gramps.Entry entry = this.tree.readWithUsers(record.type(), Set.of(record.handle())).get(record.handle());
-		if (entry == null) {
-			return List.of();
-		}
-		return entry.backlinks()
-			.entrySet()
+		return users(record.type(), Set.of(record.handle()));
+	}
+
+	/**
+	 * @return records that link to any of these
+	 */
+	public List<Known> users(RecordType type, Set<String> handles) {
+		Map<RecordType, Set<String>> users = new EnumMap<>(RecordType.class);
+		this.tree.readWithUsers(type, handles)
+			.values()
+			.forEach((entry) -> entry.backlinks()
+				.forEach((kind, links) -> users
+					.computeIfAbsent(RecordType.valueOf(kind.toUpperCase(Locale.ROOT)),
+							(key) -> new LinkedHashSet<>())
+					.addAll(links)));
+		return users.entrySet()
 			.stream()
-			.flatMap((kind) -> known(RecordType.valueOf(kind.getKey().toUpperCase(Locale.ROOT)),
-					new LinkedHashSet<>(kind.getValue()))
-				.values()
-				.stream())
+			.flatMap((kind) -> known(kind.getKey(), kind.getValue()).values().stream())
 			.toList();
 	}
 

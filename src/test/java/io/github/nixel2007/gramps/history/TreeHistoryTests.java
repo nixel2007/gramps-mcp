@@ -143,6 +143,26 @@ class TreeHistoryTests {
 		verify(this.history, never()).undo(anyInt());
 	}
 
+	/**
+	 * The text of a note may have links to records, which Gramps counts like any others.
+	 */
+	@Test
+	void linkInTextDoesNotComeBackWithoutItsRecord() {
+		RecordChange change = new RecordChange("Note", "note",
+				Map.of("gramps_id", "N0001", "text",
+						Map.of("_class", "StyledText", "string", "Lewis", "tags",
+								List.of(Map.of("_class", "StyledTextTag", "value", "gramps://Person/handle/person"),
+										Map.of("_class", "StyledTextTag", "value", "https://example.org/handle/1")))),
+				Map.of("gramps_id", "N0001", "text", Map.of("_class", "StyledText", "string", "Lewis")));
+		RecordChange deletion = new RecordChange("Person", "person", Map.of("gramps_id", "I0001"), null);
+		given(this.history.edit(7)).willReturn(Optional.of(edit(7, 1, List.of(change))));
+		given(this.history.lastEdit("Person", "person")).willReturn(Optional.of(edit(9, 1, List.of(deletion))));
+
+		assertThatIllegalStateException().isThrownBy(() -> this.treeHistory.undo(7))
+			.withMessageContaining("I0001 in edit 9");
+		verify(this.history, never()).undo(anyInt());
+	}
+
 	@Test
 	void undoIsReportedEvenIfNothingCanBeReadAfterIt() {
 		RecordChange change = new RecordChange("Family", "family", null,

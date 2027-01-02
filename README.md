@@ -49,6 +49,8 @@ If you change `APP_SECRET`, the server starts with an empty database and everybo
 
 ## Running
 
+The server needs Gramps Web API 3.27 or newer.
+
 ### Locally
 
 You need JDK 25.

@@ -22,11 +22,8 @@ import org.springframework.web.service.annotation.PutExchange;
 /**
  * Every record comes with an ETag, which goes back with the changed record: if somebody
  * else has changed it in the meantime, Gramps Web refuses.
- * <p>
- * Compression changes the ETag. Gramps Web before 3.27 does not recognize such a one and
- * refuses every edit.
  */
-@HttpExchange(url = "/api", headers = "Accept-Encoding=identity")
+@HttpExchange("/api")
 interface GrampsEditApi {
 
 	@GetExchange("/people/{handle}")

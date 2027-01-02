@@ -11,6 +11,10 @@ env:
 
 jobs:
   build:
+    strategy:
+      matrix:
+        # The second one is the last with Gramps Web API 3.26
+        gramps: [latest, 26.11.3]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -21,7 +25,7 @@ jobs:
           java-version: 25
       - uses: gradle/actions/setup-gradle@v6
       - name: Start a real Gramps Web with the example tree
-        run: ./scripts/start-test-gramps.sh
+        run: ./scripts/start-test-gramps.sh ${{ matrix.gramps }}
       - run: ./gradlew build
         env:
           TEST_GRAMPS_URL: http://localhost:5555

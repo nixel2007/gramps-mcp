@@ -134,7 +134,7 @@ class EditToolsTests extends ServerTest {
 				"{\"person\": \"" + person + "\", \"givenName\": \"Мария\", \"surname\": \"Вторая\"}");
 
 		assertThat(added.<List<String>>read("$.changes[*].field")).containsExactly("otherNames");
-		assertThat(added.<String>read("$.changes[0].after")).contains("Вторая");
+		assertThat(added.<String>read("$.changes[0].after")).isEqualTo("Мария Вторая (Married Name)");
 		assertThat(deleted.<String>read("$.changes[0].before")).contains("Вторая");
 		assertThat(error("delete_name",
 				"{\"person\": \"" + person + "\", \"givenName\": \"Мария\", \"surname\": \"Пробная\"}"))

@@ -22,9 +22,11 @@ public final class Gramps {
 	public record Entry(String handle, String grampsId, String type, String title, String author, String pubinfo,
 			String page, Integer confidence, String description, String desc, String mime, Text text, String lat,
 			@JsonProperty("long") String longitude, List<String> citationList, List<Attribute> attributeList,
-			List<Url> urls, List<RepositoryRef> reporefList, Profile profile, Extended extended) {
+			List<Url> urls, List<RepositoryRef> reporefList, List<Name> alternateNames, Profile profile,
+			Extended extended) {
 
 		public Entry {
+			alternateNames = orEmpty(alternateNames);
 			reporefList = orEmpty(reporefList);
 			citationList = orEmpty(citationList);
 			attributeList = orEmpty(attributeList);
@@ -32,6 +34,17 @@ public final class Gramps {
 			extended = (extended != null) ? extended : new Extended(null, null, null, null, null, null);
 		}
 
+	}
+
+	public record Name(String type, String firstName, List<Surname> surnameList, String suffix) {
+
+		public Name {
+			surnameList = orEmpty(surnameList);
+		}
+
+	}
+
+	public record Surname(String prefix, String surname) {
 	}
 
 	public record Text(String string) {
@@ -69,7 +82,7 @@ public final class Gramps {
 	 * @param references the same records as in {@link Extended#backlinks()}, in the same order
 	 */
 	public record Profile(String handle, String grampsId, String nameGiven, String nameSurname, String nameSuffix,
-			String sex, List<String> alternateNamesDisplay, Profile birth, Profile death, List<Profile> events,
+			String sex, Profile birth, Profile death, List<Profile> events,
 			Profile primaryParentFamily, List<Profile> otherParentFamilies, List<Profile> families, Profile father,
 			Profile mother, List<Profile> children, String relationship, Profile marriage, String type, String date,
 			String place, String role, String summary, String name, List<Profile> parentPlaces,
@@ -77,7 +90,6 @@ public final class Gramps {
 			SourceProfile source, Participants participants, Map<String, List<Profile>> references) {
 
 		public Profile {
-			alternateNamesDisplay = orEmpty(alternateNamesDisplay);
 			events = orEmpty(events);
 			otherParentFamilies = orEmpty(otherParentFamilies);
 			families = orEmpty(families);

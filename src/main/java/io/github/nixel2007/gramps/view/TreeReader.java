@@ -48,10 +48,11 @@ public class TreeReader {
 		RecordId id = RecordId.parse(text, RecordType.PERSON);
 		Gramps.Entry entry = this.tree.read(id);
 		Gramps.Profile person = entry.profile();
-		id.requireName(Names.person(person), person.alternateNamesDisplay());
+		List<String> otherNames = Names.others(entry);
+		id.requireName(Names.person(person), otherNames);
 		Map<String, Gramps.Entry> citations = citations(entry);
 		return new PersonView(Names.withId(entry.grampsId(), Names.person(person)), sex(person),
-				Names.orNull(person.alternateNamesDisplay()), events(entry, citations), parents(person),
+				Names.orNull(otherNames), events(entry, citations), parents(person),
 				Names.orNull(person.families().stream().map((family) -> spouse(family, entry.grampsId())).toList()),
 				sources(entry.citationList(), citations), notes(entry), media(entry), attributes(entry),
 				links(entry));
@@ -119,7 +120,7 @@ public class TreeReader {
 			case FAMILY -> Names.family(profile);
 			default -> Names.record(entry);
 		};
-		id.requireName(name, (id.type() == RecordType.PERSON) ? profile.alternateNamesDisplay()
+		id.requireName(name, (id.type() == RecordType.PERSON) ? Names.others(entry)
 				: Stream.ofNullable(entry.type()).toList());
 		return new Known(id.type(), entry.grampsId(), entry.handle(), Names.withId(entry.grampsId(), name));
 	}

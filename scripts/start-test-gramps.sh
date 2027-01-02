@@ -1,9 +1,9 @@
 #!/bin/bash
 # Starts a throwaway Gramps Web with the example tree at http://localhost:5555
-# and the account that the tests use
+# and the account that the tests use. The argument is a version, latest by default
 set -euo pipefail
 
-image=ghcr.io/gramps-project/grampsweb:latest
+image=ghcr.io/gramps-project/grampsweb:${1:-latest}
 url=http://localhost:5555/api
 
 docker rm --force gramps-test > /dev/null 2>&1 || true

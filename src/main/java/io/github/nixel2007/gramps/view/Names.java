@@ -30,6 +30,19 @@ final class Names {
 		return join(" ", person.nameGiven(), person.nameSurname(), person.nameSuffix());
 	}
 
+	/**
+	 * @return names with their kinds, for example {@code Anna Garner (Married Name)}
+	 */
+	static List<String> others(Gramps.Entry person) {
+		return person.alternateNames().stream().map((name) -> {
+			String surnames = name.surnameList()
+				.stream()
+				.map((surname) -> join(" ", surname.prefix(), surname.surname()))
+				.collect(Collectors.joining(" "));
+			return join(" ", name.firstName(), surnames, name.suffix()) + " (" + name.type() + ")";
+		}).toList();
+	}
+
 	static String family(Gramps.Profile family) {
 		return Stream.of(family.father(), family.mother())
 			.filter((parent) -> parent != null && parent.grampsId() != null)

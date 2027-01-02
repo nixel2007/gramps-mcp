@@ -3,8 +3,76 @@
     "abbrev": "BR-GFC 1850",
     "attribute_list": [],
     "author": "Priests of Great Falls Church 1850 - 1867",
+    "backlinks": {
+      "citation": [
+        "c140d2362f25a92643b",
+        "c140d25efe703834da4"
+      ]
+    },
     "change": 1234371690,
     "extended": {
+      "backlinks": {
+        "citation": [
+          {
+            "attribute_list": [],
+            "change": 1328025930,
+            "confidence": 3,
+            "date": {
+              "calendar": 0,
+              "dateval": [
+                25,
+                6,
+                1855,
+                false
+              ],
+              "format": null,
+              "modifier": 0,
+              "newyear": 0,
+              "quality": 0,
+              "sortval": 2398760,
+              "text": "",
+              "year": 1855
+            },
+            "gramps_id": "C0000",
+            "handle": "c140d2362f25a92643b",
+            "media_list": [],
+            "note_list": [],
+            "page": "",
+            "private": false,
+            "source_handle": "b39fe3f390e30bd2b99",
+            "tag_list": []
+          },
+          {
+            "attribute_list": [],
+            "change": 1328025946,
+            "confidence": 3,
+            "date": {
+              "calendar": 0,
+              "dateval": [
+                25,
+                6,
+                1855,
+                false
+              ],
+              "format": null,
+              "modifier": 0,
+              "newyear": 0,
+              "quality": 0,
+              "sortval": 2398760,
+              "text": "",
+              "year": 1855
+            },
+            "gramps_id": "C0975",
+            "handle": "c140d25efe703834da4",
+            "media_list": [],
+            "note_list": [],
+            "page": "",
+            "private": false,
+            "source_handle": "b39fe3f390e30bd2b99",
+            "tag_list": []
+          }
+        ]
+      },
       "media": [
         {
           "attribute_list": [],

@@ -28,7 +28,7 @@ public final class Gramps {
 			citationList = orEmpty(citationList);
 			attributeList = orEmpty(attributeList);
 			urls = orEmpty(urls);
-			extended = (extended != null) ? extended : new Extended(null, null, null, null);
+			extended = (extended != null) ? extended : new Extended(null, null, null, null, null);
 		}
 
 	}
@@ -44,10 +44,14 @@ public final class Gramps {
 
 	/**
 	 * Records that the record links to.
+	 *
+	 * @param backlinks records that link to this one, by their kind
 	 */
-	public record Extended(List<Entry> events, List<Entry> citations, List<Entry> notes, List<Entry> media) {
+	public record Extended(List<Entry> events, List<Entry> citations, List<Entry> notes, List<Entry> media,
+			Map<String, List<Entry>> backlinks) {
 
 		public Extended {
+			backlinks = (backlinks != null) ? backlinks : Map.of();
 			events = orEmpty(events);
 			citations = orEmpty(citations);
 			notes = orEmpty(notes);
@@ -60,7 +64,7 @@ public final class Gramps {
 	 * @param name of a place or a repository
 	 * @param place of an event
 	 * @param summary of an event
-	 * @param references records that link to this one, by their kind
+	 * @param references the same records as in {@link Extended#backlinks()}, in the same order
 	 */
 	public record Profile(String handle, String grampsId, String nameGiven, String nameSurname, String nameSuffix,
 			String sex, List<String> alternateNamesDisplay, Profile birth, Profile death, List<Profile> events,

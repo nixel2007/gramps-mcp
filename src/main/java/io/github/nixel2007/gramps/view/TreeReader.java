@@ -31,7 +31,7 @@ public class TreeReader {
 
 	private static final int PAGE_SIZE = 20;
 
-	private static final int MAX_USERS = 50;
+	private static final int USERS_ON_PAGE = 50;
 
 	private static final List<String> CONFIDENCE = List.of("Very Low", "Low", "Normal", "High", "Very High");
 
@@ -66,7 +66,7 @@ public class TreeReader {
 				attributes(entry));
 	}
 
-	public RecordView record(String text, RecordType type) {
+	public RecordView record(String text, RecordType type, int usedInPage) {
 		RecordId id = (type != null) ? RecordId.parse(text, type) : RecordId.parse(text);
 		if (id.type() == RecordType.PERSON || id.type() == RecordType.FAMILY) {
 			throw new IllegalArgumentException(
@@ -77,7 +77,10 @@ public class TreeReader {
 		// A person sees only the kind of an event next to its ID
 		id.requireName(Names.record(entry), Stream.ofNullable(entry.type()).toList());
 		Gramps.SourceProfile source = profile.source();
-		List<String> users = users(profile);
+		List<String> users = users(entry);
+		if (usedInPage < 1) {
+			throw new IllegalArgumentException("Pages are counted from 1.");
+		}
 		return new RecordView(Names.withId(entry.grampsId(), Names.record(entry)), id.type(),
 				(entry.type() != null) ? entry.type() : profile.type(), Names.textOrNull(profile.date()),
 				Names.textOrNull(profile.place()), Names.textOrNull(entry.description()),
@@ -90,8 +93,9 @@ public class TreeReader {
 					.map((place) -> Names.withId(place.grampsId(), place.name()))
 					.toList()),
 				participants(profile), sources(entry.citationList(), citations(entry)), notes(entry), media(entry),
-				attributes(entry), links(entry), Names.orNull(users.stream().limit(MAX_USERS).toList()),
-				(users.size() > MAX_USERS) ? users.size() : null);
+				attributes(entry), links(entry),
+				Names.orNull(users.stream().skip((usedInPage - 1L) * USERS_ON_PAGE).limit(USERS_ON_PAGE).toList()),
+				(users.size() > USERS_ON_PAGE) ? users.size() : null);
 	}
 
 	public SearchView search(String query, RecordType type, int page) {
@@ -227,14 +231,20 @@ public class TreeReader {
 			.toList());
 	}
 
-	private static List<String> users(Gramps.Profile profile) {
-		return profile.references()
-			.values()
-			.stream()
-			.flatMap(List::stream)
-			.map((user) -> Names.withId(user.grampsId(), Names.profile(user)))
-			.filter(Objects::nonNull)
-			.toList();
+	/**
+	 * The records have IDs, and what Gramps Web shows for them has names.
+	 */
+	private static List<String> users(Gramps.Entry entry) {
+		List<String> users = new ArrayList<>();
+		entry.extended().backlinks().forEach((kind, records) -> {
+			List<Gramps.Profile> shown = entry.profile().references().getOrDefault(kind, List.of());
+			for (int i = 0; i < records.size(); i++) {
+				Gramps.Entry user = records.get(i);
+				users.add(Names.withId(user.grampsId(),
+						(i < shown.size()) ? Names.profile(shown.get(i)) : Names.record(user)));
+			}
+		});
+		return users;
 	}
 
 	private static String sex(Gramps.Profile person) {

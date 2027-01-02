@@ -1,6 +1,9 @@
 package io.github.nixel2007.gramps.account;
 
 import java.time.Duration;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.Lock;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Supplier;
 
 import com.github.benmanes.caffeine.cache.Cache;
@@ -14,6 +17,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.transaction.support.TransactionOperations;
 import org.springframework.web.client.HttpClientErrorException;
+import org.springframework.web.client.ResourceAccessException;
 
 /**
  * Gramps Web accounts of the people who have signed in. The refresh token that Gramps Web
@@ -39,6 +43,17 @@ public class GrampsAccounts {
 		.expireAfterWrite(Duration.ofMinutes(12))
 		.build();
 
+	/**
+	 * Fair, so everybody gets a token in the order of asking.
+	 */
+	private final Lock tokenQueue = new ReentrantLock(true);
+
+	/**
+	 * Anybody can try to sign in, any number of times. Only one of them at a time gets into
+	 * the common queue, so those who read the tree never wait for more than one.
+	 */
+	private final Lock signInQueue = new ReentrantLock(true);
+
 	private final TokenApi api;
 
 	private final SecretStore secrets;
@@ -47,12 +62,18 @@ public class GrampsAccounts {
 
 	private final TransactionOperations transaction;
 
+	private final Duration patience;
+
+	/**
+	 * @param patience how long a request may wait for its turn
+	 */
 	GrampsAccounts(TokenApi api, SecretStore secrets, ApplicationEventPublisher events,
-			TransactionOperations transaction) {
+			TransactionOperations transaction, Duration patience) {
 		this.api = api;
 		this.secrets = secrets;
 		this.events = events;
 		this.transaction = transaction;
+		this.patience = patience;
 	}
 
 	/**
@@ -61,7 +82,8 @@ public class GrampsAccounts {
 	public boolean signIn(String username, String password) {
 		Tokens tokens;
 		try {
-			tokens = oneAtATime(() -> this.api.signIn(new Credentials(username, password)));
+			tokens = inTurn(this.signInQueue,
+					() -> oneAtATime(() -> this.api.signIn(new Credentials(username, password))));
 		}
 		catch (HttpClientErrorException.Forbidden | HttpClientErrorException.Unauthorized
 				| HttpClientErrorException.UnprocessableContent ex) {
@@ -129,7 +151,28 @@ public class GrampsAccounts {
 		this.accessTokens.asMap().remove(username, accessToken);
 	}
 
-	private synchronized Tokens oneAtATime(Supplier<Tokens> request) {
+	private Tokens oneAtATime(Supplier<Tokens> request) {
+		return inTurn(this.tokenQueue, () -> repeated(request));
+	}
+
+	private <T> T inTurn(Lock queue, Supplier<T> request) {
+		try {
+			if (!queue.tryLock(this.patience.toMillis(), TimeUnit.MILLISECONDS)) {
+				throw new ResourceAccessException("Too many requests are waiting for Gramps Web. Try again later.");
+			}
+		}
+		catch (InterruptedException ex) {
+			throw interrupted(ex);
+		}
+		try {
+			return request.get();
+		}
+		finally {
+			queue.unlock();
+		}
+	}
+
+	private static Tokens repeated(Supplier<Tokens> request) {
 		for (int attempt = 1;; attempt++) {
 			try {
 				return request.get();
@@ -148,9 +191,13 @@ public class GrampsAccounts {
 			Thread.sleep(PAUSE);
 		}
 		catch (InterruptedException ex) {
-			Thread.currentThread().interrupt();
-			throw new IllegalStateException("Interrupted while waiting for Gramps Web", ex);
+			throw interrupted(ex);
 		}
+	}
+
+	private static IllegalStateException interrupted(InterruptedException ex) {
+		Thread.currentThread().interrupt();
+		return new IllegalStateException("Interrupted while waiting for Gramps Web", ex);
 	}
 
 	public boolean isSignedIn(String username) {

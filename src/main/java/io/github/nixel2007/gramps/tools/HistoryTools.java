@@ -31,7 +31,8 @@ class HistoryTools {
 
 	@McpTool(generateOutputSchema = true, name = "undo_edit", title = "Undo an edit",
 			description = "Takes one edit back, whoever has made it: a change, a new record, a deletion or a merge. If "
-					+ "the records have changed since, nothing is undone. The undo is an edit too and can be undone.",
+					+ "the records have changed since, nothing is undone. The undo is an edit too and can be undone. A "
+					+ "link that somebody else adds at the same moment is not noticed.",
 			annotations = @McpTool.McpAnnotations(readOnlyHint = false, destructiveHint = true,
 					idempotentHint = false, openWorldHint = false),
 			metaProvider = ChangeCard.ToolMeta.class)

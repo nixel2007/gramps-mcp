@@ -64,8 +64,10 @@ class ReadTools {
 	RecordView getRecord(
 			@McpToolParam(description = "ID, alone or with the name, e.g. E1656 Birth", required = true) String record,
 			@McpToolParam(description = "Kind of the record. Needed only if the IDs of the tree have their own format "
-					+ "and not the usual letter with digits", required = false) RecordType type) {
-		return this.tree.record(record, type);
+					+ "and not the usual letter with digits", required = false) RecordType type,
+			@McpToolParam(description = "Page of usedIn, from 1. There are 50 records on a page, and usedInTotal tells "
+					+ "how many there are", required = false) Integer usedInPage) {
+		return this.tree.record(record, type, (usedInPage != null) ? usedInPage : 1);
 	}
 
 }

@@ -202,6 +202,20 @@ class ReadToolsTests extends FakeGrampsTest {
 	}
 
 	@Test
+	void everythingThatUsesRecordHasId() throws Exception {
+		GRAMPS.answer("/places/?gramps_id=P0978", "place-P0978.json");
+
+		DocumentContext place = call("get_record", "{\"record\": \"P0978\"}");
+		DocumentContext last = call("get_record", "{\"record\": \"P0978\", \"usedInPage\": 4}");
+
+		assertThat(place.<Integer>read("$.usedInTotal")).isEqualTo(160);
+		assertThat(place.<java.util.List<String>>read("$.usedIn")).hasSize(50)
+			.startsWith("E0074 Birth - Garner, Margaret Ann", "E0075 Death - Garner, Margaret Ann");
+		assertThat(last.<java.util.List<String>>read("$.usedIn")).hasSize(10)
+			.allSatisfy((event) -> assertThat(event).matches("E\\d+ .+"));
+	}
+
+	@Test
 	void otherRecordsAreReadToo() throws Exception {
 		GRAMPS.answer("/places/?gramps_id=P0001", "place-P0001.json");
 		GRAMPS.answer("/sources/?gramps_id=S0000", "source-S0000.json");

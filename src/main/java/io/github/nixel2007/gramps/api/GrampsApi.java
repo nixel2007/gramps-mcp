@@ -16,7 +16,7 @@ interface GrampsApi {
 	/**
 	 * @return one record; 404 if there is none
 	 */
-	@GetExchange("/{collection}/?profile=all&extend=all")
+	@GetExchange("/{collection}/?profile=all&extend=all&backlinks=1")
 	List<Gramps.Entry> byId(@RequestHeader(HttpHeaders.AUTHORIZATION) String authorization,
 			@PathVariable String collection, @RequestParam("gramps_id") String grampsId);
 

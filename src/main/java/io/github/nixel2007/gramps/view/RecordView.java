@@ -13,8 +13,8 @@ import org.jspecify.annotations.Nullable;
  *
  * @param kind the kind of an event, a place, a note or a repository, for example Birth
  * @param partOf larger places around a place, the nearest first
- * @param usedIn records that link to this one; events there have no IDs
- * @param usedInTotal how many they are if usedIn does not hold them all
+ * @param usedIn records that link to this one, one page of them
+ * @param usedInTotal how many they are if there is more than one page
  */
 @JsonInclude(Include.NON_NULL)
 public record RecordView(String record, RecordType type, @Nullable String kind, @Nullable String date,

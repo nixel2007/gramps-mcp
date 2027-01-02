@@ -79,14 +79,15 @@ public class AgentDocuments implements ClientIdMetadataDocumentResolver {
 		if (response.getStatusCode().is5xxServerError()) {
 			throw new ResourceAccessException("The agent's site answered " + response.getStatusCode());
 		}
-		Document document = new Document(response.getHeaders(), response.getBody().readNBytes(MAX_SIZE + 1));
-		if (!response.getStatusCode().is2xxSuccessful() || document.content().length > MAX_SIZE) {
+		byte[] content = response.getBody().readNBytes(MAX_SIZE + 1);
+		Document document = new Document(response.getHeaders(), new ByteArrayInputStream(content));
+		if (!response.getStatusCode().is2xxSuccessful() || content.length > MAX_SIZE) {
 			throw new HttpMessageNotReadableException("Status " + response.getStatusCode() + " or too large", document);
 		}
 		return this.converter.read(OAuth2ClientRegistration.class, document);
 	}
 
-	private record Document(HttpHeaders headers, byte[] content) implements HttpInputMessage {
+	private record Document(HttpHeaders headers, InputStream body) implements HttpInputMessage {
 
 		@Override
 		public HttpHeaders getHeaders() {
@@ -95,7 +96,7 @@ public class AgentDocuments implements ClientIdMetadataDocumentResolver {
 
 		@Override
 		public InputStream getBody() {
-			return new ByteArrayInputStream(this.content);
+			return this.body;
 		}
 
 	}

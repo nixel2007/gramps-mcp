@@ -9,6 +9,7 @@ import javax.crypto.spec.SecretKeySpec;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.util.Assert;
+import org.springframework.util.StringUtils;
 
 /**
  * Server settings. They come from environment variables; without them the server does not
@@ -34,7 +35,7 @@ public record AppProperties(String publicUrl, String grampsUrl, String secret, S
 	}
 
 	private static String withoutSlash(String url) {
-		return url.strip().replaceAll("/+$", "");
+		return StringUtils.trimTrailingCharacter(url.strip(), '/');
 	}
 
 	/**

@@ -19,6 +19,11 @@ import org.springframework.web.client.HttpClientErrorException;
  */
 public class GrampsEdits {
 
+	/**
+	 * The role from which on Gramps Web lets change and delete records.
+	 */
+	private static final int EDITOR = 3;
+
 	private final GrampsEditApi api;
 
 	private final CurrentAccount account;
@@ -29,15 +34,28 @@ public class GrampsEdits {
 	}
 
 	/**
-	 * Reads the record, lets the edit change it and saves it.
+	 * @throws IllegalStateException if the account may not change and delete records
 	 */
-	public void change(RecordType type, String handle, Consumer<Draft> edit) {
+	public void requireEditor() {
+		if (this.account.ask(this.api::me).role() < EDITOR) {
+			throw new IllegalStateException("This account may add records to the tree, but not change or delete them, "
+					+ "so a new record cannot be linked to the others.");
+		}
+	}
+
+	/**
+	 * Reads the record, lets the edit change it and saves it.
+	 * @return whether anything is different now
+	 */
+	public boolean change(RecordType type, String handle, Consumer<Draft> edit) {
 		ResponseEntity<? extends Draft> read = ask((authorization) -> read(type, authorization, handle));
 		Draft draft = read.getBody();
 		edit.accept(draft);
 		try {
-			ask((authorization) -> this.api.save(authorization, read.getHeaders().getETag(), type.collection(), handle,
-					draft));
+			return ask((authorization) -> this.api.save(authorization, read.getHeaders().getETag(), type.collection(),
+					handle, draft))
+				.stream()
+				.anyMatch(GrampsEditApi.Saved::isDifferent);
 		}
 		catch (HttpClientErrorException.PreconditionFailed ex) {
 			throw new IllegalStateException(
@@ -68,7 +86,7 @@ public class GrampsEdits {
 		String last = drafts.getLast().handle;
 		return ask((authorization) -> this.api.create(authorization, drafts)).stream()
 			.filter((saved) -> last.equals(saved.handle()) && saved.current() != null)
-			.map((saved) -> saved.current().grampsId())
+			.map(GrampsEditApi.Saved::grampsId)
 			.findFirst()
 			.orElseThrow();
 	}
@@ -85,7 +103,7 @@ public class GrampsEdits {
 	 */
 	public Uploaded upload(MediaType type, Resource file) {
 		GrampsEditApi.Saved saved = ask((authorization) -> this.api.upload(authorization, type, file)).getFirst();
-		return new Uploaded(saved.handle(), saved.current().grampsId());
+		return new Uploaded(saved.handle(), saved.grampsId());
 	}
 
 	public record Uploaded(String handle, String grampsId) {

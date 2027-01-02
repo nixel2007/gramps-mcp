@@ -1,6 +1,7 @@
 package io.github.nixel2007.gramps.tools;
 
 import java.util.List;
+import java.util.stream.Stream;
 
 import io.github.nixel2007.gramps.api.Draft;
 import io.github.nixel2007.gramps.api.RecordType;
@@ -94,15 +95,21 @@ class SourceTools {
 		source.title = title.strip();
 		source.author = author;
 		source.pubinfo = publication;
-		source.reporefList = StringUtils.hasText(repository) ? List.of(keptIn(repository, callNumber)) : List.of();
-		if (source.reporefList.isEmpty() && StringUtils.hasText(callNumber)) {
-			throw new IllegalArgumentException("A call number needs the repository where it is valid.");
-		}
+		source.reporefList = Stream.ofNullable(keptIn(repository, callNumber)).toList();
 		return this.editor.create(RecordType.SOURCE, List.of(source), null, List.of(), (draft, handle) -> {
 		});
 	}
 
+	/**
+	 * @return null if no repository is given
+	 */
 	private Draft.RepositoryRef keptIn(String repository, String callNumber) {
+		if (!StringUtils.hasText(repository)) {
+			if (callNumber != null) {
+				throw new IllegalArgumentException("A call number needs the repository where it is valid.");
+			}
+			return null;
+		}
 		Draft.RepositoryRef ref = new Draft.RepositoryRef();
 		ref.ref = this.editor.find(repository, RecordType.REPOSITORY).handle();
 		ref.callNumber = (callNumber != null) ? callNumber : "";
@@ -123,8 +130,9 @@ class SourceTools {
 			@McpToolParam(description = "New information about the publication", required = false) String publication,
 			@McpToolParam(description = "ID and name of a repository that keeps it. If the source is already there, "
 					+ "its call number changes", required = false) String repository,
-			@McpToolParam(description = "Call number in that repository", required = false) String callNumber) {
-		Draft.RepositoryRef keptIn = StringUtils.hasText(repository) ? keptIn(repository, callNumber) : null;
+			@McpToolParam(description = "Call number in that repository. An empty text clears it",
+					required = false) String callNumber) {
+		Draft.RepositoryRef keptIn = keptIn(repository, callNumber);
 		return this.editor.change(this.editor.find(source, RecordType.SOURCE), Draft.Source.class, null, (draft) -> {
 			if (StringUtils.hasText(title)) {
 				draft.title = title.strip();
@@ -135,7 +143,8 @@ class SourceTools {
 				draft.reporefList.stream()
 					.filter((known) -> known.ref.equals(keptIn.ref))
 					.findFirst()
-					.ifPresentOrElse((known) -> known.callNumber = keptIn.callNumber,
+					.ifPresentOrElse(
+							(known) -> known.callNumber = (callNumber != null) ? callNumber : known.callNumber,
 							() -> draft.reporefList.add(keptIn));
 			}
 		});

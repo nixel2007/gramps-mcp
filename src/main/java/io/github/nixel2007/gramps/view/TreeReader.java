@@ -18,6 +18,7 @@ import io.github.nixel2007.gramps.view.PersonView.NoteView;
 import io.github.nixel2007.gramps.view.PersonView.ParentsView;
 import io.github.nixel2007.gramps.view.PersonView.Relative;
 import io.github.nixel2007.gramps.view.PersonView.SpouseView;
+import io.github.nixel2007.gramps.view.RecordView.KeptInView;
 import io.github.nixel2007.gramps.view.RecordView.ParticipantView;
 import io.github.nixel2007.gramps.view.RecordView.WithinView;
 import io.github.nixel2007.gramps.view.SearchView.FoundView;
@@ -241,10 +242,11 @@ public class TreeReader {
 			.toList());
 	}
 
-	private static List<String> repositories(Gramps.Entry source) {
+	private static List<KeptInView> repositories(Gramps.Entry source) {
 		List<Gramps.Repository> records = source.extended().repositories();
 		return Names.orNull(IntStream.range(0, records.size())
-			.mapToObj((i) -> Names.keptIn(records.get(i), source.reporefList().get(i)))
+			.mapToObj((i) -> new KeptInView(Names.withId(records.get(i).grampsId(), records.get(i).name()),
+					Names.textOrNull(source.reporefList().get(i).callNumber())))
 			.toList());
 	}
 
@@ -311,8 +313,11 @@ public class TreeReader {
 	}
 
 	private static String coordinates(Gramps.Entry place) {
-		return (StringUtils.hasText(place.lat()) && StringUtils.hasText(place.longitude()))
-				? place.lat() + ", " + place.longitude() : null;
+		if (!StringUtils.hasText(place.lat()) && !StringUtils.hasText(place.longitude())) {
+			return null;
+		}
+		return (StringUtils.hasText(place.lat()) ? place.lat() : "?") + ", "
+				+ (StringUtils.hasText(place.longitude()) ? place.longitude() : "?");
 	}
 
 }

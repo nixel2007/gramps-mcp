@@ -126,14 +126,16 @@ class SecurityConfiguration {
 
 	/**
 	 * Agents send a token in a header and have no cookies, so no other site can make a
-	 * request on their behalf.
+	 * request on their behalf. For an upload they need no token either, because the address
+	 * itself is a secret.
 	 */
 	@Bean
 	@Order(2)
 	SecurityFilterChain mcpServer(HttpSecurity http, JwtDecoder jwtDecoder, AppProperties properties,
 			AgentConnections connections) {
-		return http.securityMatcher("/mcp", "/mcp/**", "/.well-known/oauth-protected-resource/**")
-			.authorizeHttpRequests((requests) -> requests.anyRequest().authenticated())
+		return http.securityMatcher("/mcp", "/mcp/**", "/.well-known/oauth-protected-resource/**", UPLOAD)
+			.authorizeHttpRequests(
+					(requests) -> requests.requestMatchers(UPLOAD).permitAll().anyRequest().authenticated())
 			.with(mcpServerOAuth2(), (mcp) -> {
 				mcp.authorizationServer(properties.publicUrl());
 				mcp.protectedResourceMetadataCustomizer(
@@ -148,9 +150,6 @@ class SecurityConfiguration {
 			.build();
 	}
 
-	/**
-	 * Uploads need no protection from other sites: whoever knows the address may use it.
-	 */
 	@Bean
 	@Order(3)
 	SecurityFilterChain pages(HttpSecurity http, GrampsAccounts accounts, BrowserSessions browsers) {
@@ -167,11 +166,10 @@ class SecurityConfiguration {
 				// Otherwise a refusal turns into a sign-in
 				.dispatcherTypeMatchers(DispatcherType.ERROR)
 				.permitAll()
-				.requestMatchers("/actuator/health", "/icon.svg", PagesConfiguration.LOGIN, UPLOAD)
+				.requestMatchers("/actuator/health", "/icon.svg", PagesConfiguration.LOGIN)
 				.permitAll()
 				.anyRequest()
 				.authenticated())
-			.csrf((csrf) -> csrf.ignoringRequestMatchers(UPLOAD))
 			.sessionManagement(browsers::watch)
 			.headers((headers) -> headers.referrerPolicy((referrer) -> referrer.policy(ReferrerPolicy.NO_REFERRER)))
 			.build();

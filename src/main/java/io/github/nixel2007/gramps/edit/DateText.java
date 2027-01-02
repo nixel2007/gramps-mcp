@@ -64,7 +64,29 @@ public final class DateText {
 				days.addAll(day(found.group(group), julian, text));
 			}
 		}
+		if (days.size() > 4 && first(days.subList(0, 4)) > last(days.subList(4, 8))) {
+			throw notUnderstood(text);
+		}
 		return date(modifier(found), quality, julian, days);
+	}
+
+	/**
+	 * @return the first day that a date may mean, as a number that grows with time. 1816 may
+	 * begin in January
+	 */
+	private static int first(List<Object> date) {
+		return number(date, 0, 0);
+	}
+
+	private static int last(List<Object> date) {
+		return number(date, 31, 12);
+	}
+
+	private static int number(List<Object> date, int unknownDay, int unknownMonth) {
+		int day = (int) date.get(0);
+		int month = (int) date.get(1);
+		return (int) date.get(2) * 10000 + ((month != 0) ? month : unknownMonth) * 100
+				+ ((day != 0) ? day : unknownDay);
 	}
 
 	private static int modifier(Matcher found) {

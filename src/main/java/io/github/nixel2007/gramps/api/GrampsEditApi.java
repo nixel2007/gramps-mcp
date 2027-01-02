@@ -1,6 +1,10 @@
 package io.github.nixel2007.gramps.api;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+
+import com.fasterxml.jackson.annotation.JsonProperty;
 
 import org.springframework.core.io.Resource;
 import org.springframework.http.HttpHeaders;
@@ -81,19 +85,46 @@ interface GrampsEditApi {
 	@GetExchange("/types/")
 	Types types(@RequestHeader(HttpHeaders.AUTHORIZATION) String authorization);
 
-	record Saved(String handle, @com.fasterxml.jackson.annotation.JsonProperty("_class") String kind,
-			@com.fasterxml.jackson.annotation.JsonProperty("new") SavedRecord current) {
+	@GetExchange("/users/-/")
+	User me(@RequestHeader(HttpHeaders.AUTHORIZATION) String authorization);
+
+	/**
+	 * @param role the higher, the more the account may do
+	 */
+	record User(int role) {
 	}
 
-	record SavedRecord(String grampsId) {
+	/**
+	 * One record in a transaction.
+	 *
+	 * @param old null for a new record
+	 */
+	record Saved(String handle, Map<String, Object> old, @JsonProperty("new") Map<String, Object> current) {
+
+		/**
+		 * Gramps Web saves a record with a new time even if nothing else has changed.
+		 */
+		boolean isDifferent() {
+			return !withoutTime(this.old).equals(withoutTime(this.current));
+		}
+
+		private static Map<String, Object> withoutTime(Map<String, Object> record) {
+			Map<String, Object> content = new HashMap<>((record != null) ? record : Map.of());
+			content.remove("change");
+			return content;
+		}
+
+		String grampsId() {
+			return (String) this.current.get("gramps_id");
+		}
+
 	}
 
 	/**
 	 * @param standard the kinds that Gramps knows
 	 * @param custom the ones that people have added to this tree
 	 */
-	record Types(@com.fasterxml.jackson.annotation.JsonProperty("default") java.util.Map<String, List<String>> standard,
-			java.util.Map<String, List<String>> custom) {
+	record Types(@JsonProperty("default") Map<String, List<String>> standard, Map<String, List<String>> custom) {
 	}
 
 }

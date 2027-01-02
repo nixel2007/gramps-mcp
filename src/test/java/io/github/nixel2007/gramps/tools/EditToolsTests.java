@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Map;
 
 import com.jayway.jsonpath.DocumentContext;
+import io.github.nixel2007.gramps.FakeGramps;
 import io.github.nixel2007.gramps.ServerTest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -11,9 +12,11 @@ import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.web.client.RestClient;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -81,13 +84,35 @@ class EditToolsTests extends ServerTest {
 
 	@Test
 	void editKeepsEverythingItDoesNotKnow() throws Exception {
-		DocumentContext before = read("get_person", "person", "I0044");
+		Map<String, Object> before = storedPerson("I0044");
+		assertThat((List<?>) before.get("address_list")).isNotEmpty();
 
 		change("edit_person", "{\"person\": \"I0044\", \"suffix\": \"Jr\"}");
 		DocumentContext back = change("edit_person", "{\"person\": \"I0044\", \"suffix\": \"Sr\"}");
 
 		assertThat(back.<List<String>>read("$.changes[*].field")).containsExactly("person");
-		assertThat(read("get_person", "person", "I0044").jsonString()).isEqualTo(before.jsonString());
+		assertThat(storedPerson("I0044")).isEqualTo(before);
+	}
+
+	/**
+	 * @return everything that Gramps Web holds, also what the tools do not show
+	 */
+	private static Map<String, Object> storedPerson(String id) {
+		RestClient gramps = RestClient.create(System.getenv("TEST_GRAMPS_URL") + "/api");
+		Map<?, ?> tokens = gramps.post()
+			.uri("/token/")
+			.body(Map.of("username", FakeGramps.USERNAME, "password", FakeGramps.PASSWORD))
+			.retrieve()
+			.body(Map.class);
+		Map<String, Object> person = gramps.get()
+			.uri("/people/?gramps_id={id}", id)
+			.headers((headers) -> headers.setBearerAuth((String) tokens.get("access_token")))
+			.retrieve()
+			.body(new ParameterizedTypeReference<List<Map<String, Object>>>() {
+			})
+			.getFirst();
+		person.remove("change");
+		return person;
 	}
 
 	@Test
@@ -176,7 +201,7 @@ class EditToolsTests extends ServerTest {
 	@ParameterizedTest
 	@ValueSource(strings = { "1769-03-18", "1769-03", "1769", "before 1800", "estimated after 1800-05 (Julian)",
 			"estimated between 1782 and 1816 (Julian)", "calculated from 1782-02-01 to 1816-03", "from 1782",
-			"to 1782", "about 1900-02-29 (Julian)", "calculated 1745" })
+			"to 1782", "about 1900-02-29 (Julian)", "calculated 1745", "between 1816-03 and 1816" })
 	void dateIsTakenAsItIsShown(String date) throws Exception {
 		String person = create("create_person",
 				"{\"givenName\": \"Дата\", \"sex\": \"MALE\", \"events\": [{\"type\": \"Birth\", \"date\": \"" + date
@@ -186,7 +211,8 @@ class EditToolsTests extends ServerTest {
 	}
 
 	@ParameterizedTest
-	@ValueSource(strings = { "18.03.1769", "1900-02-29", "1900-13", "весной", "between 1782", "about" })
+	@ValueSource(strings = { "18.03.1769", "1900-02-29", "1900-13", "весной", "between 1782", "about",
+			"between 1816 and 1782", "from 1816-05 to 1816-03" })
 	void dateThatGrampsWouldMisunderstandIsRefused(String date) throws Exception {
 		assertThat(error("create_person",
 				"{\"givenName\": \"Дата\", \"sex\": \"MALE\", \"events\": [{\"type\": \"Birth\", \"date\": \"" + date
@@ -230,10 +256,36 @@ class EditToolsTests extends ServerTest {
 
 		assertThat(read("get_record", "record", archive).<List<String>>read("$.usedIn"))
 			.containsExactly(created.<String>read("$.record"));
-		assertThat(read("get_record", "record", created.read("$.record")).<String>read("$.repositories[0]"))
-			.isEqualTo(archive + ", ф. 330, оп. 1, д. 3");
 		assertThat(edited.<List<Map<String, String>>>read("$.changes"))
 			.containsExactly(Map.of("field", "author", "before", "Казённая палата"));
+	}
+
+	@Test
+	void callNumberChangesOnlyWhenAsked() throws Exception {
+		String archive = create("create_repository", "{\"name\": \"ГАТО\", \"type\": \"Archive\"}");
+		String source = create("create_source", "{\"title\": \"Метрическая книга\", \"repository\": \"" + archive
+				+ "\", \"callNumber\": \"ф. 93\"}");
+		Map<String, Object> keptIn = read("get_record", "record", source).read("$.repositories[0]");
+		String edit = "{\"source\": \"" + source + "\", \"repository\": \"" + keptIn.get("repository") + "\"";
+
+		assertThat(keptIn).isEqualTo(Map.of("repository", archive, "callNumber", "ф. 93"));
+		assertThat(change("edit_source", edit + "}").<String>read("$.action")).isEqualTo("UNCHANGED");
+		assertThat(error("edit_source", "{\"source\": \"" + source + "\", \"callNumber\": \"ф. 94\"}"))
+			.contains("repository");
+		change("edit_source", edit + ", \"callNumber\": \"\"}");
+		assertThat(read("get_record", "record", source).<Map<String, Object>>read("$.repositories[0]"))
+			.isEqualTo(Map.of("repository", archive));
+	}
+
+	@Test
+	void halfOfCoordinatesIsAChangeToo() throws Exception {
+		String place = create("create_place", "{\"name\": \"Полдороги\", \"type\": \"Village\"}");
+
+		DocumentContext edited = change("edit_place", "{\"place\": \"" + place + "\", \"latitude\": \"52.9\"}");
+
+		assertThat(edited.<String>read("$.action")).isEqualTo("CHANGED");
+		assertThat(edited.<List<Map<String, String>>>read("$.changes"))
+			.containsExactly(Map.of("field", "coordinates", "after", "52.9, ?"));
 	}
 
 	@Test

@@ -1,15 +1,17 @@
 package io.github.nixel2007.gramps.account;
 
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.Callable;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutionException;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 
@@ -29,25 +31,26 @@ import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
  */
 class TokenQueueTests {
 
-	private final SlowGramps gramps = new SlowGramps();
+	/**
+	 * The last one is for a request that has already given up.
+	 */
+	private static final Set<Thread.State> WAITING = Set.of(Thread.State.WAITING, Thread.State.TIMED_WAITING,
+			Thread.State.TERMINATED);
 
-	private final ExecutorService executor = Executors.newCachedThreadPool();
+	private final SlowGramps gramps= new SlowGramps();
 
 	@AfterEach
 	void letEverybodyGo() {
 		this.gramps.answers.release(100);
-		this.executor.shutdown();
 	}
 
 	@Test
 	void signInsDoNotHoldUpReading() throws Exception {
 		GrampsAccounts accounts = accounts(Duration.ofSeconds(20));
 		for (int i = 0; i < 5; i++) {
-			this.executor.submit(() -> accounts.signIn("stranger", "guess"));
-			pause();
+			waiting(() -> accounts.signIn("stranger", "guess"));
 		}
-		Future<String> reading = this.executor.submit(() -> accounts.accessToken("owner"));
-		pause();
+		Future<String> reading = waiting(() -> accounts.accessToken("owner"));
 
 		this.gramps.answers.release(100);
 
@@ -58,11 +61,10 @@ class TokenQueueTests {
 	@Test
 	void waitingEnds() throws Exception {
 		GrampsAccounts accounts = accounts(Duration.ofMillis(200));
-		this.executor.submit(() -> accounts.signIn("stranger", "guess"));
-		pause();
+		waiting(() -> accounts.signIn("stranger", "guess"));
 
-		Future<String> reading = this.executor.submit(() -> accounts.accessToken("owner"));
-		Future<Boolean> signIn = this.executor.submit(() -> accounts.signIn("owner", "password"));
+		Future<String> reading = waiting(() -> accounts.accessToken("owner"));
+		Future<Boolean> signIn = waiting(() -> accounts.signIn("owner", "password"));
 
 		assertTooBusy(reading);
 		assertTooBusy(signIn);
@@ -82,10 +84,17 @@ class TokenQueueTests {
 	}
 
 	/**
-	 * Long enough for a request to take its place in the queue.
+	 * Starts a request and returns when it waits for its turn or for the answer.
 	 */
-	private static void pause() throws InterruptedException {
-		Thread.sleep(100);
+	private static <T> Future<T> waiting(Callable<T> request) throws InterruptedException {
+		FutureTask<T> task = new FutureTask<>(request);
+		Thread thread = Thread.ofPlatform().daemon().start(task);
+		Instant deadline = Instant.now().plusSeconds(10);
+		while (!WAITING.contains(thread.getState())) {
+			assertThat(Instant.now()).as("The request does not wait").isBefore(deadline);
+			Thread.sleep(5);
+		}
+		return task;
 	}
 
 	private static final class SlowGramps implements TokenApi {

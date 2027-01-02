@@ -229,9 +229,11 @@ record Likeness(int score, List<String> reasons) {
 	private record Years(int from, int to, boolean isExact) {
 
 		/**
-		 * A double year, 1721/2 or 1699/700, is the second one.
+		 * A double year, 1721/2 or 1699/700, is the second one. One or two digits are a year
+		 * too, as in 99-01-12, unless they are a day, as in 12 May 1733.
 		 */
-		private static final Pattern YEAR = Pattern.compile("(?<![\\d/-])(\\d{3,4})(/\\d{1,3})?(?!\\d)");
+		private static final Pattern YEAR = Pattern
+			.compile("(?<![\\p{L}\\d/-])(\\d{3,4}|\\d{1,2}(?![.,/]| (?!and |to )\\p{L}))(/\\d{1,3})?(?!\\d)");
 
 		private static final int EVER = 100_000;
 

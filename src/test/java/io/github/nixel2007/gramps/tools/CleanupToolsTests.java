@@ -8,9 +8,11 @@ import java.util.UUID;
 
 import com.jayway.jsonpath.DocumentContext;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+@EnabledIfEnvironmentVariable(named = "TEST_GRAMPS_URL", matches = ".+")
 class CleanupToolsTests extends LiveToolsTest {
 
 	@Test

@@ -1,11 +1,13 @@
 package io.github.nixel2007.gramps.history;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -22,6 +24,7 @@ import io.github.nixel2007.gramps.view.TreeReader;
 import io.github.nixel2007.gramps.view.TreeReader.Known;
 
 import org.springframework.stereotype.Component;
+import org.springframework.web.client.RestClientException;
 
 /**
  * Tells what has been done with the tree and undoes it.
@@ -131,10 +134,23 @@ public class TreeHistory {
 			return this.editor.changeBy(change.type(), change.grampsId(), Action.UNDONE, () -> undo(edit));
 		}
 		List<RecordChange> done = RecordChange.merged(undo(edit));
-		RecordTexts.Texts names = this.texts.of(done);
-		return ChangeView.ofMany(Action.UNDONE, names.records(done.stream().filter(RecordChange::isGone)),
-				names.records(done.stream().filter(RecordChange::isNew)),
-				names.records(done.stream().filter((one) -> action(one) == Action.CHANGED)), null, null);
+		// By this time the edit is undone, so a failure here is not a failure of the undo
+		try {
+			return undone(done, this.texts.of(done)::record, null);
+		}
+		catch (RestClientException ex) {
+			return undone(done, RecordChange::label,
+					List.of("The edit is undone, do not repeat it. But the names of the records could not be read: "
+							+ ex.getMessage()));
+		}
+	}
+
+	private static ChangeView undone(List<RecordChange> done, Function<RecordChange, String> name,
+			List<String> warnings) {
+		Map<Action, List<String>> names = done.stream()
+			.collect(Collectors.groupingBy(TreeHistory::action, Collectors.mapping(name, Collectors.toList())));
+		return ChangeView.ofMany(Action.UNDONE, names.get(Action.DELETED), names.get(Action.CREATED),
+				names.get(Action.CHANGED), null, warnings);
 	}
 
 	/**
@@ -200,35 +216,56 @@ public class TreeHistory {
 		List<String> own = edit.records().stream().map(RecordChange::handle).toList();
 		links.removeAll(own);
 		own.forEach(tags::remove);
-		List<Edit> deletions = Stream
+		List<Missing> missing = Stream
 			.concat(links.handles()
 				.entrySet()
 				.stream()
-				.flatMap((linked) -> lastEdits(RecordChange.kind(linked.getKey()), linked.getValue(),
+				.flatMap((linked) -> missing(RecordChange.kind(linked.getKey()), linked.getValue(),
 						this.reader.labels(linked.getKey(), linked.getValue()).keySet())),
-					lastEdits(TAG, tags, this.reader.knownTags(tags)))
+					missing(TAG, tags, this.reader.knownTags(tags)))
 			.limit(MAX_NAMED)
 			.toList();
-		if (!deletions.isEmpty()) {
+		if (!missing.isEmpty()) {
 			throw new IllegalStateException("Nothing is undone, because edit " + edit.number()
-					+ " had links to records that have been deleted since: " + named(deletions)
-					+ ". Undo the deletions first.");
+					+ " had links to records that are not in the tree any more: " + whatHappened(missing));
 		}
+	}
+
+	private record Missing(String kind, String handle) {
+	}
+
+	private static Stream<Missing> missing(String kind, Set<String> handles, Set<String> present) {
+		return handles.stream()
+			.filter((handle) -> !present.contains(handle))
+			.map((handle) -> new Missing(kind, handle));
+	}
+
+	/**
+	 * The history may not know a record: it may be younger than the tree.
+	 */
+	private String whatHappened(List<Missing> missing) {
+		List<Edit> deletions = new ArrayList<>();
+		List<String> unknown = new ArrayList<>();
+		for (Missing record : missing) {
+			List<Edit> last = this.history.edits(record.kind(), record.handle(), 1, 1).edits();
+			deletions.addAll(last);
+			if (last.isEmpty()) {
+				unknown.add(new RecordChange(record.kind(), record.handle(), null, null).label());
+			}
+		}
+		if (unknown.isEmpty()) {
+			return named(deletions) + ". Undo the deletions first.";
+		}
+		String names = String.join(", ", unknown);
+		return (deletions.isEmpty() ? names : named(deletions) + ", " + names)
+				+ ". The history does not tell what has happened to all of them, so make the change with the editing "
+				+ "tools instead.";
 	}
 
 	private static Set<String> tags(Map<String, Object> record) {
 		return (record.get("tag_list") instanceof Collection<?> tags)
 				? tags.stream().map(Object::toString).collect(Collectors.toCollection(LinkedHashSet::new))
 				: new LinkedHashSet<>();
-	}
-
-	/**
-	 * @return the last edit of each record that is not present
-	 */
-	private Stream<Edit> lastEdits(String kind, Set<String> handles, Set<String> present) {
-		return handles.stream()
-			.filter((handle) -> !present.contains(handle))
-			.flatMap((handle) -> this.history.edits(kind, handle, 1, 1).edits().stream());
 	}
 
 	private List<RecordChange> undo(Edit edit) {

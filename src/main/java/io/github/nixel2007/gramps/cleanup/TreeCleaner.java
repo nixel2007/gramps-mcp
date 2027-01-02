@@ -6,7 +6,6 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -120,8 +119,7 @@ public class TreeCleaner {
 	private static List<String> gone(List<RecordChange> changes, Map<String, Known> doomed) {
 		return changes.stream().filter(RecordChange::isGone).map((change) -> {
 			Known record = doomed.get(change.handle());
-			return (record != null) ? record.record()
-					: change.kind().toLowerCase(Locale.ROOT) + " " + change.grampsId();
+			return (record != null) ? record.record() : change.label();
 		}).toList();
 	}
 

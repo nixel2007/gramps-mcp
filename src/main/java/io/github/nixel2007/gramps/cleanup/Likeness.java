@@ -96,6 +96,8 @@ record Likeness(int score, List<String> reasons) {
 
 		private final List<Words> names;
 
+		private final List<String> firstNames;
+
 		private final Years birth;
 
 		private final Years death;
@@ -106,6 +108,7 @@ record Likeness(int score, List<String> reasons) {
 			this.view = person.person();
 			this.sex = person.sex();
 			this.names = person.names().stream().map(Words::of).filter((name) -> name.first() != null).distinct().toList();
+			this.firstNames = this.names.stream().map(Words::first).distinct().toList();
 			this.birth = Years.of(person.birth());
 			this.death = Years.of(person.death());
 			this.parentFamilies = person.parentFamilies();
@@ -119,7 +122,7 @@ record Likeness(int score, List<String> reasons) {
 		 * @return first given names. Only people with the same one are worth comparing
 		 */
 		List<String> firstNames() {
-			return this.names.stream().map(Words::first).distinct().toList();
+			return this.firstNames;
 		}
 
 	}

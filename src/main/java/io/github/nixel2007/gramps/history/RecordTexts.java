@@ -126,7 +126,7 @@ public class RecordTexts {
 		 * @return the ID and the name that the record had after the change
 		 */
 		public String record(RecordChange change) {
-			return joined(" ", change.grampsId(), shortened(name(change)));
+			return joined(" ", change.grampsId(), name(change));
 		}
 
 		public List<String> records(Stream<RecordChange> changes) {
@@ -157,7 +157,8 @@ public class RecordTexts {
 				case PLACE, REPOSITORY -> text(record.get("name"));
 				case SOURCE -> text(record.get("title"));
 				case CITATION -> joined(", ", nameOf(record.get("source_handle")), text(record.get("page")));
-				case NOTE -> text(record.get("text"));
+				// Other names are whole, because the tools compare them with the tree by words
+				case NOTE -> shortened(text(record.get("text")));
 				case MEDIA -> text(record.get("desc"));
 				case null -> change.kind() + " " + text(record.get("name"));
 			};

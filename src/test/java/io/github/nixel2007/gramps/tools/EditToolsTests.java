@@ -6,6 +6,7 @@ import java.util.Map;
 import com.jayway.jsonpath.DocumentContext;
 import io.github.nixel2007.gramps.FakeGramps;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -17,6 +18,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+@EnabledIfEnvironmentVariable(named = "TEST_GRAMPS_URL", matches = ".+")
 class EditToolsTests extends LiveToolsTest {
 
 	@Test

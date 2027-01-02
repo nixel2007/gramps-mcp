@@ -35,7 +35,7 @@ class LikenessTests {
 	@CsvSource(nullValues = "-", value = { "1850, -, 1855, -, true", "1850, -, 1856, -, false",
 			"about 1733, -, 1735-02-01, -, true", "between 1840 and 1850, -, 1845, -, true",
 			"1850, 1900, 1850, 1920, false", "-, 1801, 1802, -, false", "-, 1801, -, 1801, true",
-			"before 1800, -, 1750, -, false", "-, -, -, -, false" })
+			"before 1800, -, 1750, -, false", "-, -, -, -, false", "1699/700-01-12, -, 1650, -, false" })
 	void datesDecide(String birth, String death, String otherBirth, String otherDeath, boolean alike) {
 		assertThat(compare(person("Егор|Смирнов", birth, death), person("Егор|Смирнов", otherBirth, otherDeath)))
 			.isEqualTo(alike);

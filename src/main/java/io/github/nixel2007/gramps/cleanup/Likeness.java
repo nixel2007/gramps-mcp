@@ -57,11 +57,13 @@ record Likeness(int score, List<String> reasons) {
 		reasons.add(sameName ? "the same name" : "similar names");
 		int facts = 0;
 		if (first.birth.isKnown() && second.birth.isKnown()) {
-			reasons.add((births == 0) ? "born in the same year" : "born at most " + births + " years apart");
+			reasons.add(first.birth.isExact() && second.birth.isExact() ? "born " + apart(births)
+					: "the dates of birth " + agreement(births));
 			facts += (births <= CLOSE_YEARS) ? 3 : 1;
 		}
 		if (first.death.isKnown() && second.death.isKnown()) {
-			reasons.add((deaths == 0) ? "died in the same year" : "died at most " + deaths + " years apart");
+			reasons.add(first.death.isExact() && second.death.isExact() ? "died " + apart(deaths)
+					: "the dates of death " + agreement(deaths));
 			facts += (deaths <= CLOSE_YEARS) ? 3 : 1;
 		}
 		if (!Collections.disjoint(first.parentFamilies, second.parentFamilies)) {
@@ -69,6 +71,14 @@ record Likeness(int score, List<String> reasons) {
 			facts += 3;
 		}
 		return (facts > 0 || namesAreEnough) ? Optional.of(new Likeness(names + facts, reasons)) : Optional.empty();
+	}
+
+	private static String apart(int years) {
+		return (years == 0) ? "in the same year" : "at most " + years + " years apart";
+	}
+
+	private static String agreement(int years) {
+		return (years == 0) ? "agree" : "almost agree";
 	}
 
 	private static boolean sameSex(String first, String second) {
@@ -213,19 +223,24 @@ record Likeness(int score, List<String> reasons) {
 
 	/**
 	 * Years that a date may mean.
+	 *
+	 * @param isExact whether it is one year and not about it
 	 */
-	private record Years(int from, int to) {
+	private record Years(int from, int to, boolean isExact) {
 
-		private static final Pattern YEAR = Pattern.compile("(?<![\\d/-])\\d{3,4}(?!\\d)");
+		/**
+		 * A double year, 1721/2 or 1699/700, is the second one.
+		 */
+		private static final Pattern YEAR = Pattern.compile("(?<![\\d/-])(\\d{3,4})(/\\d{1,3})?(?!\\d)");
 
 		private static final int EVER = 100_000;
 
-		private static final Years UNKNOWN = new Years(-EVER, EVER);
+		private static final Years UNKNOWN = new Years(-EVER, EVER, false);
 
 		static Years of(String date) {
 			List<Integer> years = Stream.ofNullable(date)
 				.flatMap((text) -> YEAR.matcher(text).results())
-				.map((year) -> Integer.valueOf(year.group()))
+				.map((year) -> Integer.parseInt(year.group(1)) + ((year.group(2) != null) ? 1 : 0))
 				.toList();
 			if (years.isEmpty()) {
 				return UNKNOWN;
@@ -233,7 +248,9 @@ record Likeness(int score, List<String> reasons) {
 			boolean single = years.size() == 1;
 			boolean isOpenBefore = single && (date.contains("before ") || date.startsWith("to ") || date.contains(" to "));
 			boolean isOpenAfter = single && (date.contains("after ") || date.contains("from "));
-			return new Years(isOpenBefore ? -EVER : Collections.min(years), isOpenAfter ? EVER : Collections.max(years));
+			// Words come first only if the date is not exact: about 1733
+			return new Years(isOpenBefore ? -EVER : Collections.min(years), isOpenAfter ? EVER : Collections.max(years),
+					single && Character.isDigit(date.charAt(0)));
 		}
 
 		boolean isKnown() {

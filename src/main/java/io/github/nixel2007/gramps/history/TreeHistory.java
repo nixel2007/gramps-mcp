@@ -1,10 +1,13 @@
 package io.github.nixel2007.gramps.history;
 
+import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import io.github.nixel2007.gramps.api.GrampsEdits;
 import io.github.nixel2007.gramps.api.GrampsHistory;
@@ -34,6 +37,11 @@ public class TreeHistory {
 	private static final int MAX_LISTED = 20;
 
 	private static final int MAX_NAMED = 5;
+
+	/**
+	 * What Gramps calls a tag, for which this server has no tools.
+	 */
+	private static final String TAG = "Tag";
 
 	private final GrampsHistory history;
 
@@ -144,7 +152,7 @@ public class TreeHistory {
 	 */
 	private void requireNotUsed(Edit edit) {
 		Set<String> own = edit.records().stream().map(RecordChange::handle).collect(Collectors.toSet());
-		List<String> users = edit.records()
+		Stream<Known> users = edit.records()
 			.stream()
 			.filter((change) -> change.isNew() && change.type() != null)
 			.collect(Collectors.groupingBy(RecordChange::type,
@@ -152,15 +160,22 @@ public class TreeHistory {
 			.entrySet()
 			.stream()
 			.flatMap((created) -> this.reader.users(created.getKey(), created.getValue()).stream())
-			.filter((user) -> !own.contains(user.handle()))
-			.map(Known::record)
-			.distinct()
-			.limit(MAX_NAMED)
-			.toList();
-		if (!users.isEmpty()) {
+			.filter((user) -> !own.contains(user.handle()));
+		requireNone(users, edit, "Delete these links first, or use delete_records.");
+		Set<String> tags = edit.records()
+			.stream()
+			.filter((change) -> change.isNew() && TAG.equals(change.kind()))
+			.map(RecordChange::handle)
+			.collect(Collectors.toSet());
+		requireNone(this.reader.tagUsers(tags).stream().filter((user) -> !own.contains(user.handle())), edit,
+				"Take the tag off them in Gramps Web first.");
+	}
+
+	private static void requireNone(Stream<Known> users, Edit edit, String advice) {
+		List<String> names = users.map(Known::record).distinct().limit(MAX_NAMED).toList();
+		if (!names.isEmpty()) {
 			throw new IllegalStateException("Nothing is undone, because other records already use what edit "
-					+ edit.number() + " has created: " + String.join(", ", users)
-					+ ". Delete these links first, or use delete_records.");
+					+ edit.number() + " has created: " + String.join(", ", names) + ". " + advice);
 		}
 	}
 
@@ -170,7 +185,11 @@ public class TreeHistory {
 	 */
 	private void requireLinkedRecords(Edit edit) {
 		RecordLinks links = new RecordLinks();
+		Set<String> tags = new LinkedHashSet<>();
 		for (RecordChange change : edit.records()) {
+			Set<String> returningTags = tags(change.before());
+			returningTags.removeAll(tags(change.after()));
+			tags.addAll(returningTags);
 			RecordLinks returning = new RecordLinks();
 			returning.addAll(change.before());
 			RecordLinks present = new RecordLinks();
@@ -178,20 +197,38 @@ public class TreeHistory {
 			returning.removeAll(present);
 			returning.handles().forEach(links::add);
 		}
-		links.removeAll(edit.records().stream().map(RecordChange::handle).toList());
-		List<Edit> deletions = links.handles().entrySet().stream().flatMap((linked) -> {
-			Set<String> missing = new LinkedHashSet<>(linked.getValue());
-			missing.removeAll(this.reader.labels(linked.getKey(), linked.getValue()).keySet());
-			return missing.stream()
-				.flatMap((handle) -> this.history.edits(RecordChange.kind(linked.getKey()), handle, 1, 1)
-					.edits()
-					.stream());
-		}).limit(MAX_NAMED).toList();
+		List<String> own = edit.records().stream().map(RecordChange::handle).toList();
+		links.removeAll(own);
+		own.forEach(tags::remove);
+		List<Edit> deletions = Stream
+			.concat(links.handles()
+				.entrySet()
+				.stream()
+				.flatMap((linked) -> lastEdits(RecordChange.kind(linked.getKey()), linked.getValue(),
+						this.reader.labels(linked.getKey(), linked.getValue()).keySet())),
+					lastEdits(TAG, tags, this.reader.knownTags(tags)))
+			.limit(MAX_NAMED)
+			.toList();
 		if (!deletions.isEmpty()) {
 			throw new IllegalStateException("Nothing is undone, because edit " + edit.number()
 					+ " had links to records that have been deleted since: " + named(deletions)
 					+ ". Undo the deletions first.");
 		}
+	}
+
+	private static Set<String> tags(Map<String, Object> record) {
+		return (record.get("tag_list") instanceof Collection<?> tags)
+				? tags.stream().map(Object::toString).collect(Collectors.toCollection(LinkedHashSet::new))
+				: new LinkedHashSet<>();
+	}
+
+	/**
+	 * @return the last edit of each record that is not present
+	 */
+	private Stream<Edit> lastEdits(String kind, Set<String> handles, Set<String> present) {
+		return handles.stream()
+			.filter((handle) -> !present.contains(handle))
+			.flatMap((handle) -> this.history.edits(kind, handle, 1, 1).edits().stream());
 	}
 
 	private List<RecordChange> undo(Edit edit) {

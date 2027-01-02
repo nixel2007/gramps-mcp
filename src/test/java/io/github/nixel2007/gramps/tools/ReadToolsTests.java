@@ -30,7 +30,7 @@ class ReadToolsTests extends FakeGrampsTest {
 		assertThat(com.jayway.jsonpath.JsonPath.<java.util.List<String>>read(tools,
 				"$.result.tools[?(@.annotations.readOnlyHint == true)].title"))
 			.containsExactlyInAnyOrder("Search the tree", "Read a person", "Read a family", "Read a record",
-					"Find duplicates", "Read the history");
+					"Find duplicates", "Read the history", "Look at a media file");
 	}
 
 	@Test

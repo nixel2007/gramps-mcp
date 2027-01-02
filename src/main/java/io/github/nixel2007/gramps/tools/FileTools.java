@@ -8,8 +8,12 @@ import io.github.nixel2007.gramps.config.AppProperties;
 import io.github.nixel2007.gramps.edit.ChangeView;
 import io.github.nixel2007.gramps.edit.DateText;
 import io.github.nixel2007.gramps.edit.TreeEditor;
+import io.github.nixel2007.gramps.picture.MediaViewer;
+import io.github.nixel2007.gramps.picture.Region;
 import io.github.nixel2007.gramps.upload.UploadLinks;
 import io.github.nixel2007.gramps.view.TreeReader.Known;
+import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
+import io.modelcontextprotocol.spec.McpSchema.ImageContent;
 
 import org.springframework.ai.mcp.annotation.McpTool;
 import org.springframework.ai.mcp.annotation.McpToolParam;
@@ -29,10 +33,35 @@ class FileTools {
 
 	private final String publicUrl;
 
-	FileTools(TreeEditor editor, UploadLinks links, AppProperties properties) {
+	private final MediaViewer viewer;
+
+	FileTools(TreeEditor editor, UploadLinks links, MediaViewer viewer, AppProperties properties) {
 		this.editor = editor;
 		this.links = links;
+		this.viewer = viewer;
 		this.publicUrl = properties.publicUrl();
+	}
+
+	@McpTool(name = "view_media", title = "Look at a media file",
+			description = "Shows a scan, a photo or a page of a PDF from the tree, the file as it is. If it is too "
+					+ "large for you or your client, limit its size with maxSide. To read handwriting, ask for a part "
+					+ "of it with region: many models see fewer pixels than a whole scan has.",
+			annotations = @McpTool.McpAnnotations(readOnlyHint = true, destructiveHint = false, idempotentHint = true,
+					openWorldHint = false))
+	CallToolResult viewMedia(
+			@McpToolParam(description = "ID and description of the file, e.g. O0000 scanned birth record",
+					required = true) String media,
+			@McpToolParam(description = "Part of the picture, in percent of its width and height. The whole picture "
+					+ "without it", required = false) Region region,
+			@McpToolParam(description = "Scales the picture down, so that its longer side has no more pixels than "
+					+ "this. The size of the original without it", required = false) Integer maxSide,
+			@McpToolParam(description = "Page of a PDF, from 1. The first one without it",
+					required = false) Integer page) {
+		MediaViewer.Shown shown = this.viewer.view(media, region, maxSide, page);
+		return CallToolResult.builder()
+			.addTextContent(shown.description())
+			.addContent(ImageContent.builder(shown.content(), shown.type()).build())
+			.build();
 	}
 
 	/**

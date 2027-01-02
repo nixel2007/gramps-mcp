@@ -57,7 +57,7 @@ final class ImageFile {
 	static Optional<Size> size(Path file) throws IOException {
 		try {
 			AffineTransform toStored = toStored(orientation(file));
-			return Optional.of(read(file, (reader) -> size(reader, toStored)));
+			return Optional.of(read(file, (reader) -> size(reader, 0, toStored)));
 		}
 		catch (IIOException ex) {
 			return Optional.empty();
@@ -66,8 +66,22 @@ final class ImageFile {
 
 	static Picture read(Path file, View view) throws IOException {
 		AffineTransform toStored = toStored(orientation(file));
-		return read(file, (reader) -> new Picture(turned(part(reader, view, toStored), toStored),
-				size(reader, toStored).toString()));
+		return read(file, (reader) -> new Picture(turned(part(reader, 0, view, toStored), toStored),
+				size(reader, 0, toStored).toString()));
+	}
+
+	/**
+	 * A TIFF may hold a whole document.
+	 * @param page from 1
+	 */
+	static Picture readPage(Path file, View view, int page) throws IOException {
+		AffineTransform toStored = toStored(orientation(file));
+		return read(file, (reader) -> {
+			int pages = reader.getNumImages(true);
+			Picture.requirePage(page, pages);
+			return new Picture(turned(part(reader, page - 1, view, toStored), toStored),
+					"page " + page + " of " + pages + ", " + size(reader, page - 1, toStored));
+		});
 	}
 
 	private interface Reading<T> {
@@ -84,7 +98,7 @@ final class ImageFile {
 			}
 			ImageReader reader = readers.next();
 			try {
-				reader.setInput(input, true, true);
+				reader.setInput(input, false, true);
 				return reading.from(reader);
 			}
 			finally {
@@ -93,16 +107,17 @@ final class ImageFile {
 		}
 	}
 
-	private static Size size(ImageReader reader, AffineTransform toStored) throws IOException {
-		int width = reader.getWidth(0);
-		int height = reader.getHeight(0);
+	private static Size size(ImageReader reader, int index, AffineTransform toStored) throws IOException {
+		int width = reader.getWidth(index);
+		int height = reader.getHeight(index);
 		boolean isOnSide = toStored.getScaleX() == 0;
 		return new Size(isOnSide ? height : width, isOnSide ? width : height, !toStored.isIdentity());
 	}
 
-	private static BufferedImage part(ImageReader reader, View view, AffineTransform toStored) throws IOException {
-		int width = reader.getWidth(0);
-		int height = reader.getHeight(0);
+	private static BufferedImage part(ImageReader reader, int index, View view, AffineTransform toStored)
+			throws IOException {
+		int width = reader.getWidth(index);
+		int height = reader.getHeight(index);
 		Rectangle2D part = toStored.createTransformedShape(view.region().of(1, 1)).getBounds2D();
 		Rectangle source = new Rectangle2D.Double(part.getX() * width, part.getY() * height, part.getWidth() * width,
 				part.getHeight() * height)
@@ -114,7 +129,7 @@ final class ImageFile {
 		ImageReadParam param = reader.getDefaultReadParam();
 		param.setSourceRegion(source);
 		param.setSourceSubsampling(step, step, 0, 0);
-		BufferedImage read = opaque(reader.read(0, param));
+		BufferedImage read = opaque(reader.read(index, param));
 		return (scale < 1) ? new ResampleOp(size(source.width * scale), size(source.height * scale),
 				ResampleOp.FILTER_LANCZOS)
 			.filter(read, null) : read;

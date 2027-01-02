@@ -34,7 +34,8 @@ class DownloadMediaTests extends LiveToolsTest {
 			.andReturn()
 			.getResponse();
 
-		assertThat(link.<String>read("$.command")).contains(address);
+		// curl does not overwrite what has remained of a broken download
+		assertThat(link.<String>read("$.command")).contains(address).contains("--remove-on-error");
 		assertThat(answer.getContentAsByteArray()).isEqualTo(sound);
 		assertThat(answer.getContentType()).isEqualTo("audio/mpeg");
 		assertThat(answer.getHeader(HttpHeaders.CONTENT_LENGTH)).isEqualTo(String.valueOf(sound.length));

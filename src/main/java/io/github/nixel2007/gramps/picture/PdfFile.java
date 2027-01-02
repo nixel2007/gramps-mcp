@@ -8,9 +8,11 @@ import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Set;
 
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.contentstream.operator.Operator;
+import org.apache.pdfbox.contentstream.operator.OperatorName;
 import org.apache.pdfbox.cos.COSBase;
 import org.apache.pdfbox.filter.MissingImageReaderException;
 import org.apache.pdfbox.io.IOUtils;
@@ -45,11 +47,8 @@ final class PdfFile {
 	static Picture read(Path file, View view, int number) throws IOException {
 		try (PDDocument document = Loader.loadPDF(file.toFile(), IOUtils.createTempFileOnlyStreamCache())) {
 			int pages = document.getNumberOfPages();
-			if (number < 1 || number > pages) {
-				throw new IllegalArgumentException("There is no page " + number + ": the file has " + pages
-						+ ((pages == 1) ? " page." : " pages."));
-			}
-			return new Picture(drawn(document, number - 1, view),"page " + number + " of " + pages);
+			Picture.requirePage(number, pages);
+			return new Picture(drawn(document, number - 1, view), "page " + number + " of " + pages);
 		}
 	}
 
@@ -87,6 +86,9 @@ final class PdfFile {
 	 */
 	private static final class StrictRenderer extends PDFRenderer {
 
+		private static final Set<String> DRAWS_IMAGE = Set.of(OperatorName.DRAW_OBJECT,
+				OperatorName.BEGIN_INLINE_IMAGE);
+
 		private StrictRenderer(PDDocument document) {
 			super(document);
 		}
@@ -98,7 +100,7 @@ final class PdfFile {
 				@Override
 				protected void operatorException(Operator operator, List<COSBase> operands, IOException ex)
 						throws IOException {
-					if (ex instanceof MissingImageReaderException) {
+					if (ex instanceof MissingImageReaderException || DRAWS_IMAGE.contains(operator.getName())) {
 						throw ex;
 					}
 					super.operatorException(operator, operands, ex);

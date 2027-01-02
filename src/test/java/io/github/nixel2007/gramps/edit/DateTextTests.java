@@ -6,6 +6,7 @@ import java.util.Map;
 import io.github.nixel2007.gramps.api.Draft;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -28,6 +29,15 @@ class DateTextTests {
 	@Test
 	void dayWithoutMonthIsNotTakenForMonth() {
 		assertThat(DateText.text(Map.of("dateval", List.of(12, 0, 1900, false)))).isEqualTo("1900-00-12");
+	}
+
+	/**
+	 * Where the year began in March, January and February are written with both years.
+	 */
+	@ParameterizedTest
+	@CsvSource({ "1722, 1721/2-01-12", "1730, 1729/30-01-12", "1700, 1699/700-01-12" })
+	void doubleYearIsWrittenAsGrampsDoes(int year, String text) {
+		assertThat(DateText.text(Map.of("dateval", List.of(12, 1, year, true)))).isEqualTo(text);
 	}
 
 	@Test

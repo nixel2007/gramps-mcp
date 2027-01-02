@@ -216,7 +216,7 @@ record Likeness(int score, List<String> reasons) {
 	 */
 	private record Years(int from, int to) {
 
-		private static final Pattern YEAR = Pattern.compile("(?<![\\d-])\\d{3,4}(?!\\d)");
+		private static final Pattern YEAR = Pattern.compile("(?<![\\d/-])\\d{3,4}(?!\\d)");
 
 		private static final int EVER = 100_000;
 

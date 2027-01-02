@@ -125,10 +125,25 @@ public final class DateText {
 		if (year == 0 && month == 0 && day == 0) {
 			return null;
 		}
+		String written = Boolean.TRUE.equals(parts.get(3)) ? doubleYear(year) : String.valueOf(year);
 		if (day != 0) {
-			return year + "-%02d-%02d".formatted(month, day);
+			return written + "-%02d-%02d".formatted(month, day);
 		}
-		return year + ((month != 0) ? "-%02d".formatted(month) : "");
+		return written + ((month != 0) ? "-%02d".formatted(month) : "");
+	}
+
+	/**
+	 * Where the year began in March, dates before that day are written with both years: 1721/2.
+	 */
+	private static String doubleYear(int year) {
+		int changedDigits = 10;
+		if (year % 100 == 0) {
+			changedDigits = 1000;
+		}
+		else if (year % 10 == 0) {
+			changedDigits = 100;
+		}
+		return (year - 1) + "/" + year % changedDigits;
 	}
 
 	/**

@@ -12,14 +12,12 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import org.springframework.boot.system.ApplicationTemp;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
-import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.client.RestClientException;
 
@@ -28,8 +26,6 @@ import org.springframework.web.client.RestClientException;
  */
 @RestController
 class DownloadController {
-
-	private static final String PATH = "/download/{key}";
 
 	private final DownloadLinks links;
 
@@ -46,23 +42,19 @@ class DownloadController {
 	}
 
 	/**
-	 * The link is spent only when the whole file has been sent.
+	 * The link is spent only when the whole file has been sent. Spring calls this for HEAD
+	 * too, and that must not spend it.
 	 */
-	@GetMapping(PATH)
-	void download(@PathVariable String key, HttpServletResponse response) {
+	@GetMapping("/download/{key}")
+	void download(@PathVariable String key, HttpMethod method, HttpServletResponse response) {
+		if (method == HttpMethod.HEAD) {
+			response.setStatus(HttpStatus.METHOD_NOT_ALLOWED.value());
+			return;
+		}
 		this.links.use(key, (media) -> {
 			send(media, response);
 			return null;
 		});
-	}
-
-	/**
-	 * Spring would answer as to GET, and that would spend the link.
-	 */
-	@RequestMapping(path = PATH, method = RequestMethod.HEAD)
-	@ResponseStatus(HttpStatus.METHOD_NOT_ALLOWED)
-	void look() {
-		// The status says it all
 	}
 
 	/**

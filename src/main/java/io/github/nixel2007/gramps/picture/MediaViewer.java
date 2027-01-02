@@ -59,7 +59,7 @@ public class MediaViewer {
 	 * @param region null for the whole picture
 	 * @param maxSide the longer side may not have more pixels; null for the size of the
 	 * original
-	 * @param page of a PDF, from 1; null for the first one
+	 * @param page of a PDF or a TIFF, from 1; null for the first one
 	 */
 	public Shown view(String media, Region region, Integer maxSide, Integer page) {
 		Known record = this.reader.find(media, RecordType.MEDIA);
@@ -86,10 +86,13 @@ public class MediaViewer {
 			throw new IllegalArgumentException(
 					record.record() + " is " + type + ". Only pictures and PDF can be shown.");
 		}
+		if (type.equalsTypeAndSubtype(TIFF)) {
+			return shown(record, ImageFile.readPage(file, view, (page != null) ? page : 1), view);
+		}
 		if (page != null && page != 1) {
 			throw new IllegalArgumentException(record.record() + " is a picture and has no pages.");
 		}
-		if (type.equalsTypeAndSubtype(TIFF) || !view.isWhole() || !isWithin(file, view.maxSide())) {
+		if (!view.isWhole() || !isWithin(file, view.maxSide())) {
 			return shown(record, ImageFile.read(file, view), view);
 		}
 		return new Shown(Base64.getEncoder().encodeToString(Files.readAllBytes(file)),

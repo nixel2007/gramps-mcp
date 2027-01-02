@@ -67,7 +67,8 @@ class FileTools {
 			- If your client refuses the answer as too large, set maxSide or ask for a smaller region.
 
 			Limits:
-			- Only pictures and PDF, one page of a PDF at a time. A page is drawn with 300 dots per inch.
+			- Only pictures and PDF, one page of a PDF or a TIFF at a time. The answer tells how many there are. A page \
+			of a PDF is drawn with 300 dots per inch.
 			- TIFF, pages of a PDF, and everything with region or a smaller maxSide come as JPEG, slightly \
 			compressed.
 			- Rare formats, such as HEIC, come only as they are, and your client may not show them.
@@ -81,7 +82,7 @@ class FileTools {
 					+ "without it", required = false) Region region,
 			@McpToolParam(description = "Scales the picture down, so that its longer side has no more pixels than "
 					+ "this. The size of the original without it", required = false) Integer maxSide,
-			@McpToolParam(description = "Page of a PDF, from 1. The first one without it",
+			@McpToolParam(description = "Page of a PDF or a TIFF, from 1. The first one without it",
 					required = false) Integer page) {
 		MediaViewer.Shown shown = this.viewer.view(media, region, maxSide, page);
 		return CallToolResult.builder()
@@ -101,8 +102,8 @@ class FileTools {
 					Gives a link to the original of any file in the tree: a scan, photo, PDF, audio or video.
 
 					Use it if you have a shell and need the file itself: to save, convert or send it elsewhere, or to \
-					work on a large scan with your own tools. Run the command from the answer. You can also give the \
-					link to the person, who opens it in a browser. Use view_media instead if you only want to see a \
+					work on a large scan with your own tools. Run the command from the answer in an empty folder: it \
+					prints the name of the saved file and does not overwrite others. You can also give the link to the person, who opens it in a browser. Use view_media instead if you only want to see a \
 					picture, or if you have no shell or it cannot reach this server.
 
 					Limits:
@@ -119,7 +120,7 @@ class FileTools {
 					required = true) String media) {
 		String address = this.publicUrl + "/download/"
 				+ this.downloads.create(this.reader.find(media, RecordType.MEDIA));
-		return new DownloadLinkView(address, "curl -fOJ -w '%{filename_effective}\\n' " + address, VALID_FOR);
+		return new DownloadLinkView(address, "curl -fOJ --remove-on-error -w '%{filename_effective}\\n' " + address, VALID_FOR);
 	}
 
 	/**

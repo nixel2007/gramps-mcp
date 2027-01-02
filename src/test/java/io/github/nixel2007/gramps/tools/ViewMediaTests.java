@@ -9,7 +9,10 @@ import java.io.IOException;
 import java.util.Base64;
 import java.util.HexFormat;
 
+import javax.imageio.IIOImage;
 import javax.imageio.ImageIO;
+import javax.imageio.ImageWriter;
+import javax.imageio.stream.ImageOutputStream;
 
 import com.jayway.jsonpath.DocumentContext;
 import com.jayway.jsonpath.JsonPath;
@@ -77,6 +80,39 @@ class ViewMediaTests extends LiveToolsTest {
 		assertCorners(seen, Color.RED, Color.GREEN, Color.BLUE, Color.BLACK);
 	}
 
+	/**
+	 * Otherwise the agent would take the first page for the whole document.
+	 */
+	@Test
+	void pageOfTiffIsShown() throws Exception {
+		String file = upload(MediaType.valueOf("image/tiff"), tiff(image("png", 400, 200), image("png", 300, 600)));
+
+		DocumentContext first = view(file, "");
+		DocumentContext second = view(file, ", \"page\": 2");
+
+		assertThat(text(first)).contains("page 1 of 2").contains("400 × 200");
+		assertThat(text(second)).contains("page 2 of 2").contains("300 × 600");
+		assertThat(image(second).getHeight()).isEqualTo(600);
+		assertThat(error("view_media", "{\"media\": \"" + file + "\", \"page\": 3}")).contains("2 pages");
+	}
+
+	private static byte[] tiff(byte[]... pages) throws IOException {
+		ImageWriter writer = ImageIO.getImageWritersByFormatName("tiff").next();
+		ByteArrayOutputStream file = new ByteArrayOutputStream();
+		try (ImageOutputStream output = ImageIO.createImageOutputStream(file)) {
+			writer.setOutput(output);
+			writer.prepareWriteSequence(null);
+			for (byte[] page : pages) {
+				writer.writeToSequence(new IIOImage(ImageIO.read(new ByteArrayInputStream(page)), null, null), null);
+			}
+			writer.endWriteSequence();
+		}
+		finally {
+			writer.dispose();
+		}
+		return file.toByteArray();
+	}
+
 	@Test
 	void partOfScanIsShownLarger() throws Exception {
 		String file = upload(MediaType.IMAGE_JPEG, image("jpg", 4000, 2000));
@@ -131,24 +167,28 @@ class ViewMediaTests extends LiveToolsTest {
 	 */
 	@Test
 	void pageIsNotShownWithoutItsScan() throws Exception {
-		byte[] file;
+		String unknown = upload(MediaType.APPLICATION_PDF, pdfWithBrokenScan(COSName.JPX_DECODE));
+		String broken = upload(MediaType.APPLICATION_PDF, pdfWithBrokenScan(COSName.DCT_DECODE));
+
+		assertThat(error("view_media", "{\"media\": \"" + unknown + "\"}")).contains("cannot be read")
+			.contains("JPEG2000");
+		assertThat(error("view_media", "{\"media\": \"" + broken + "\"}")).contains("cannot be read");
+	}
+
+	private static byte[] pdfWithBrokenScan(COSName format) throws IOException {
 		try (PDDocument document = new PDDocument()) {
 			PDPage page = new PDPage(PDRectangle.A4);
 			document.addPage(page);
-			PDImageXObject scan = new PDImageXObject(document, new ByteArrayInputStream(new byte[] { 1, 2, 3 }),
-					COSName.JPX_DECODE, 100, 100, 8, PDDeviceRGB.INSTANCE);
+			PDImageXObject scan = new PDImageXObject(document, new ByteArrayInputStream(new byte[] { 1, 2, 3 }), format,
+					100, 100, 8, PDDeviceRGB.INSTANCE);
 			try (PDPageContentStream content = new PDPageContentStream(document, page)) {
 				content.drawImage(scan, 0, 0, 500, 700);
 			}
 			document.getDocumentInformation().setTitle("Scan " + System.nanoTime());
 			ByteArrayOutputStream saved = new ByteArrayOutputStream();
 			document.save(saved);
-			file = saved.toByteArray();
+			return saved.toByteArray();
 		}
-
-		assertThat(error("view_media", "{\"media\": \"" + upload(MediaType.APPLICATION_PDF, file) + "\"}"))
-			.contains("cannot be read")
-			.contains("JPEG2000");
 	}
 
 	@Test

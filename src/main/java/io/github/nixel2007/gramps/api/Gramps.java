@@ -18,14 +18,17 @@ public final class Gramps {
 	 * @param type the kind of an event, a note or a repository
 	 * @param desc the name of a media file
 	 * @param profile what Gramps itself shows for the record, with names and dates as text
+	 * @param backlinks handles of records that link to this one, by their kind
 	 */
 	public record Entry(String handle, String grampsId, String type, String title, String author, String pubinfo,
 			String page, Integer confidence, String description, String desc, String mime, Text text, String lat,
 			@JsonProperty("long") String longitude, List<String> citationList, List<Attribute> attributeList,
-			List<Url> urls, List<RepositoryRef> reporefList, List<Name> alternateNames, Profile profile,
-			Extended extended) {
+			List<Url> urls, List<RepositoryRef> reporefList, List<Name> alternateNames, List<String> parentFamilyList,
+			Profile profile, Extended extended, Map<String, List<String>> backlinks) {
 
 		public Entry {
+			parentFamilyList = orEmpty(parentFamilyList);
+			backlinks = (backlinks != null) ? backlinks : Map.of();
 			alternateNames = orEmpty(alternateNames);
 			reporefList = orEmpty(reporefList);
 			citationList = orEmpty(citationList);

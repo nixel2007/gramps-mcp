@@ -108,6 +108,16 @@ public class TreeEditor {
 	}
 
 	/**
+	 * Tells what an edit has done to a record that stays in the tree.
+	 * @param edit changes the record in its own way
+	 */
+	public ChangeView changeBy(RecordType type, String id, Action action, Runnable edit) {
+		Object before = this.reader.view(type, id);
+		edit.run();
+		return saved(type, id, action, before, List.of(), null);
+	}
+
+	/**
 	 * Changes a record together with new ones. If that fails, nothing new stays in the tree.
 	 * @param drafts made with {@link #draft}
 	 */
@@ -203,7 +213,9 @@ public class TreeEditor {
 		String record = id;
 		List<Change> made = List.of();
 		try {
-			made = this.changes.between(before, this.reader.view(type, id))
+			Object after = this.reader.view(type, id);
+			made = ((action == Action.MERGED) ? this.changes.afterMerge(before, after)
+					: this.changes.between(before, after))
 				.stream()
 				.filter((change) -> before != null || !OWN_NAME.contains(change.field()))
 				.toList();
@@ -213,9 +225,8 @@ public class TreeEditor {
 			warnings.add("The edit is saved, do not repeat it. But the record could not be read again: "
 					+ ex.getMessage());
 		}
-		return new ChangeView(record, action, this.grampsUrl + "/" + type.label() + "/" + id, made,
-				others.isEmpty() ? null : others.stream().map(Known::record).toList(),
-				warnings.isEmpty() ? null : warnings);
+		return new ChangeView(record, action, this.grampsUrl + "/" + type.label() + "/" + id, made, null, null,
+				others.stream().map(Known::record).toList(), null, warnings);
 	}
 
 	private void deleteQuietly(List<? extends Draft> drafts, RuntimeException reason) {

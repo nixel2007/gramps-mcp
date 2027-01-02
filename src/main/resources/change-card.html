@@ -46,13 +46,18 @@
   // Fields without a translation are shown as they are
   const TEXTS = {
     en: {
-      CREATED: "created", CHANGED: "changed", UNCHANGED: "nothing has changed", open: "Open in Gramps",
-      also: "Linked from: ", person: "name", family: "family", record: "name", otherNames: "other names",
+      CREATED: "created", CHANGED: "changed", UNCHANGED: "nothing has changed", DELETED: "deleted",
+      MERGED: "merged with a duplicate", UNDONE: "edit undone", DELETED_MANY: "Records are deleted",
+      UNDONE_MANY: "An edit is undone", open: "Open in Gramps", also: "Linked from: ", changedToo: "also changed",
+      deleted: "deleted", restored: "back in the tree", unused: "not used any more, but still in the tree", person: "name", family: "family", record: "name", otherNames: "other names",
       partOf: "part of", usedIn: "used in"
     },
     ru: {
-      CREATED: "создано", CHANGED: "изменено", UNCHANGED: "ничего не изменилось", open: "Открыть в Gramps",
-      also: "Добавлено к: ", person: "имя", family: "семья", record: "название", sex: "пол",
+      CREATED: "создано", CHANGED: "изменено", UNCHANGED: "ничего не изменилось", DELETED: "удалено",
+      MERGED: "объединено с дублем", UNDONE: "правка отменена", DELETED_MANY: "Записи удалены",
+      UNDONE_MANY: "Правка отменена", open: "Открыть в Gramps", also: "Добавлено к: ", changedToo: "также изменились",
+      deleted: "удалено", restored: "вернулось в дерево", unused: "больше нигде не используется, но осталось в дереве",
+      person: "имя", family: "семья", record: "название", sex: "пол",
       otherNames: "другие имена", events: "события", parents: "родители", families: "семьи", sources: "источники",
       notes: "заметки", media: "файлы", attributes: "атрибуты", links: "ссылки", relationship: "отношения",
       father: "отец", mother: "мать", children: "дети", kind: "вид", date: "дата", place: "место",
@@ -85,11 +90,15 @@
 
   function render() {
     if (!change) return;
-    const [id, ...words] = change.record.split(" ");
+    const gone = change.deleted || [];
+    const back = change.restored || [];
+    const alone = change.action === "DELETED" && gone.length === 1;
+    const record = change.record || (alone ? gone[0] : null);
+    const [id, ...words] = (record || "").split(" ");
     const name = words.join(" ");
-    main.querySelector("strong").textContent = name || id;
+    main.querySelector("strong").textContent = record ? name || id : texts[change.action + "_MANY"];
     main.querySelector(".id").textContent = name ? id : "";
-    main.querySelector(".action").textContent = texts[change.action] || "";
+    main.querySelector(".action").textContent = record ? texts[change.action] || "" : "";
     open.textContent = texts.open;
     open.hidden = !change.link;
 
@@ -107,10 +116,20 @@
       if (one.before !== undefined) row.append(element("dd", one.before, "gone"));
       if (one.after !== undefined) row.append(element("dd", one.after, change.action === "CREATED" ? "" : "come"));
     }
+    const section = (title, records, style) => {
+      if (!records || !records.length) return;
+      const added = element("div", "");
+      added.append(element("dt", title), ...records.map((one) => element("dd", one, style)));
+      list.append(added);
+    };
+    if (!alone) section(texts.deleted, gone, "gone");
+    section(texts.restored, back, "come");
+    if (!change.record) section(texts.changedToo, change.alsoChanged);
+    section(texts.unused, change.unused);
 
     const more = document.getElementById("more");
     more.replaceChildren();
-    if (change.alsoChanged) more.append(element("p", texts.also + change.alsoChanged.join(", ")));
+    if (change.record && change.alsoChanged) more.append(element("p", texts.also + change.alsoChanged.join(", ")));
     for (const warning of change.warnings || []) more.append(element("p", warning, "warning"));
     main.hidden = false;
   }
@@ -138,9 +157,9 @@
       if (answer) message.error ? answer.reject(new Error(message.error.message)) : answer.resolve(message.result);
     }
     else if (message.method === "ui/notifications/tool-result") {
-      // A failed call has no record, and the client shows the error itself
+      // A failed call has no action, and the client shows the error itself
       const result = message.params && message.params.structuredContent;
-      change = result && result.record ? result : null;
+      change = result && result.action ? result : null;
       render();
     }
     else if (message.method === "ui/notifications/host-context-changed") {

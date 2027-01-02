@@ -1,6 +1,7 @@
 package io.github.nixel2007.gramps.api;
 
 import java.util.List;
+import java.util.Map;
 
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
@@ -30,6 +31,28 @@ interface GrampsApi {
 	@GetExchange("/{collection}/?profile=self")
 	List<Gramps.Entry> byHandles(@RequestHeader(HttpHeaders.AUTHORIZATION) String authorization,
 			@PathVariable String collection, @RequestParam String handles);
+
+	/**
+	 * @return the same with handles of the records that link to them
+	 */
+	@GetExchange("/{collection}/?profile=self&backlinks=1")
+	List<Gramps.Entry> byHandlesWithUsers(@RequestHeader(HttpHeaders.AUTHORIZATION) String authorization,
+			@PathVariable String collection, @RequestParam String handles);
+
+	/**
+	 * @return people with as much as it takes to compare them
+	 */
+	@GetExchange("/people/?profile=self&keys=handle,gramps_id,alternate_names,parent_family_list,profile")
+	ResponseEntity<List<Gramps.Entry>> people(@RequestHeader(HttpHeaders.AUTHORIZATION) String authorization,
+			@RequestParam int page, @RequestParam int pagesize);
+
+	/**
+	 * @param list for example event_types
+	 * @return the names of the kinds by the numbers that Gramps keeps instead of them
+	 */
+	@GetExchange("/types/default/{list}/map")
+	Map<String, String> kinds(@RequestHeader(HttpHeaders.AUTHORIZATION) String authorization,
+			@PathVariable String list);
 
 	/**
 	 * @param type null for all

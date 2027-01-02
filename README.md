@@ -5,9 +5,8 @@ A remote [MCP](https://modelcontextprotocol.io) server for [Gramps Web](https://
 - **Sign-in is built in.** People sign in with their Gramps Web user name and password on a page of this server, and agents connect through OAuth. No proxy is needed in front of it. Everyone works with the rights of their own account.
 - **Records have names.** A record is always its Gramps ID together with its name, `I0044 Lewis Garner`, in answers and in arguments. If the name does not fit the ID, the call is refused.
 - **You see what has changed.** After an edit, clients that support [MCP Apps](https://modelcontextprotocol.io/extensions/apps/overview) show a card with the old and the new values, read from the tree itself. The card does not ask for confirmation.
+- **Every edit can be taken back.** The history tells who has changed what, and one edit, a deletion or a merge included, is undone by its number.
 - **Scans go past the model.** An agent asks for a link and sends the file there.
-
-Merging duplicates, deleting records, history and undo come next. Until then use Gramps Web for that.
 
 ## Tools
 
@@ -27,6 +26,11 @@ Merging duplicates, deleting records, history and undo come next. Until then use
 | `attach`, `detach` | Hangs citations, notes, files and events that are already in the tree on a record |
 | `set_attribute`, `add_link`, `delete_link` | Attributes and links to web pages |
 | `create_upload_link`, `edit_media` | Scans, photos, PDF, audio and video up to 200 MB. A link works once, for 15 minutes |
+| `delete_records` | Deletes records. Refuses if others link to them, unless told to delete the links too |
+| `find_duplicates`, `merge_records` | People who may be in the tree twice, and putting two records of any kind together |
+| `get_history`, `undo_edit` | What has changed in the tree or in one record, and taking one edit back |
+
+An edit is not undone if its records have changed since: undo the later ones first. Imports and other edits of more than 200 records can be undone only in Gramps Web. Gramps Web keeps the file of a deleted media record on its disk.
 
 An edit is refused if somebody else has changed the record at the same moment. What the server does not show, such as tags, addresses or the privacy mark, stays as it was.
 
@@ -105,7 +109,7 @@ Java 25, Spring Boot 4, Spring AI, Spring Authorization Server with [mcp-securit
 ./gradlew build
 ```
 
-`LiveGrampsTests` and `EditToolsTests` work with a real Gramps Web, change the tree in it and are skipped without one. To run them, you need Docker:
+`LiveGrampsTests` and the tests of the editing tools work with a real Gramps Web, change the tree in it and are skipped without one. To run them, you need Docker:
 
 ```sh
 ./scripts/start-test-gramps.sh

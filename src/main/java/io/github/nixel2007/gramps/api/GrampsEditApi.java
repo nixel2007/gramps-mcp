@@ -81,6 +81,25 @@ interface GrampsEditApi {
 	void delete(@RequestHeader(HttpHeaders.AUTHORIZATION) String authorization, @PathVariable String collection,
 			@PathVariable String handle);
 
+	/**
+	 * Deletes all the records or none, and the links to them in other records.
+	 */
+	@PostExchange("/objects/delete-by-handle/")
+	List<Saved> delete(@RequestHeader(HttpHeaders.AUTHORIZATION) String authorization, @RequestBody Doomed records);
+
+	/**
+	 * @param namespace the collection of the records
+	 */
+	record Doomed(String namespace, List<String> handles) {
+	}
+
+	/**
+	 * @param options empty for most kinds of records
+	 */
+	@PostExchange("/{collection}/{kept}/merge/{duplicate}")
+	void merge(@RequestHeader(HttpHeaders.AUTHORIZATION) String authorization, @PathVariable String collection,
+			@PathVariable String kept, @PathVariable String duplicate, @RequestBody Map<String, String> options);
+
 	@PostExchange("/media/")
 	List<Saved> upload(@RequestHeader(HttpHeaders.AUTHORIZATION) String authorization,
 			@RequestHeader(HttpHeaders.CONTENT_TYPE) MediaType type, @RequestBody Resource file);
@@ -100,9 +119,12 @@ interface GrampsEditApi {
 	/**
 	 * One record in a transaction.
 	 *
+	 * @param kind the class of the record in Gramps, for example Person
 	 * @param old null for a new record
+	 * @param current null for a deleted record
 	 */
-	record Saved(String handle, Map<String, Object> old, @JsonProperty("new") Map<String, Object> current) {
+	record Saved(String handle, @JsonProperty("_class") String kind, Map<String, Object> old,
+			@JsonProperty("new") Map<String, Object> current) {
 
 		/**
 		 * Gramps Web saves a record with a new time even if nothing else has changed.
@@ -119,6 +141,10 @@ interface GrampsEditApi {
 
 		String grampsId() {
 			return (String) this.current.get("gramps_id");
+		}
+
+		RecordChange toChange() {
+			return new RecordChange(this.kind, this.handle, this.old, this.current);
 		}
 
 	}

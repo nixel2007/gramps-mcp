@@ -6,6 +6,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
  * Every record comes as its ID together with its name, and the same text is taken back as
@@ -147,6 +148,15 @@ class ReadToolsTests extends FakeGrampsTest {
 		GRAMPS.endAccessTokens();
 
 		assertThat(call("get_person", "{\"person\": \"I0044\"}").<String>read("$.person")).isEqualTo(LEWIS);
+	}
+
+	@Test
+	void newKeyOfGrampsMeansNewSignIn() throws Exception {
+		lewisIsInTheTree();
+		GRAMPS.changeKey();
+
+		assertThat(error("get_person", "{\"person\": \"I0044\"}")).contains("Connect this server again");
+		listTools(this.token).andExpect(status().isUnauthorized());
 	}
 
 	@Test

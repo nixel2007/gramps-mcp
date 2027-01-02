@@ -39,6 +39,8 @@ public final class FakeGramps {
 
 	private volatile int accessTokens;
 
+	private volatile boolean newKey;
+
 	public FakeGramps() {
 		try {
 			this.server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
@@ -76,12 +78,22 @@ public final class FakeGramps {
 		this.passwordChanges++;
 	}
 
+	/**
+	 * For example because Gramps Web was installed anew. It does not know the tokens signed
+	 * with the old key and answers differently than to those it has revoked.
+	 */
+	public void changeKey() {
+		changePassword();
+		endAccessTokens();
+		this.newKey = true;
+	}
+
 	private String refreshToken() {
 		return "refresh-token-" + this.passwordChanges;
 	}
 
 	/**
-	 * For example because Gramps Web has restarted with another key.
+	 * Earlier than expected, for example because the clocks differ.
 	 */
 	public void endAccessTokens() {
 		this.accessTokens++;
@@ -99,6 +111,7 @@ public final class FakeGramps {
 	}
 
 	public void reset() {
+		this.newKey = false;
 		this.refusalsLeft = 0;
 		this.answers.clear();
 		this.requests.clear();
@@ -125,7 +138,7 @@ public final class FakeGramps {
 			return;
 		}
 		if (!("Bearer " + refreshToken()).equals(authorization(exchange))) {
-			send(exchange, 403, "{\"error\": {\"code\": 403, \"message\": \"Token has been revoked\"}}");
+			refuse(exchange, 403, "{\"error\": {\"code\": 403, \"message\": \"Token has been revoked\"}}");
 			return;
 		}
 		send(exchange, 200, "{\"access_token\": \"" + nextAccessToken() + "\"}");
@@ -136,7 +149,7 @@ public final class FakeGramps {
 				+ exchange.getRequestURI().getQuery();
 		this.requests.add(uri);
 		if (!("Bearer access-token-" + this.accessTokens).equals(authorization(exchange))) {
-			send(exchange, 401, "{\"error\": {\"code\": 401, \"message\": \"Token has expired\"}}");
+			refuse(exchange, 401, "{\"error\": {\"code\": 401, \"message\": \"Token has expired\"}}");
 			return;
 		}
 		Answer answer = this.answers.entrySet()
@@ -178,6 +191,14 @@ public final class FakeGramps {
 
 	private static String authorization(HttpExchange exchange) {
 		return exchange.getRequestHeaders().getFirst("Authorization");
+	}
+
+	private void refuse(HttpExchange exchange, int status, String body) throws IOException {
+		if (this.newKey) {
+			send(exchange, 422, "{\"message\": \"Signature verification failed\"}");
+			return;
+		}
+		send(exchange, status, body);
 	}
 
 	private static void send(HttpExchange exchange, int status, String body) throws IOException {

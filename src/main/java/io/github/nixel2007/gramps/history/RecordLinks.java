@@ -5,7 +5,11 @@ import java.util.EnumMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
+import io.github.nixel2007.gramps.api.RecordChange;
 import io.github.nixel2007.gramps.api.RecordType;
 
 import org.springframework.util.StringUtils;
@@ -28,11 +32,16 @@ final class RecordLinks {
 			Map.entry("placeref_list", RecordType.PLACE), Map.entry("source_handle", RecordType.SOURCE),
 			Map.entry("reporef_list", RecordType.REPOSITORY));
 
+	/**
+	 * A link to a record in the text of a note.
+	 */
+	private static final Pattern TEXT_LINK = Pattern.compile("gramps://(\\w+)/handle/(\\w+)");
+
 	private final Map<RecordType, Set<String>> handles = new EnumMap<>(RecordType.class);
 
 	/**
-	 * Takes the links of the record itself and of its parts: a name may have citations, and a
-	 * link may have notes.
+	 * Takes the links of the record itself and of its parts: a name may have citations, a
+	 * link may have notes, and a text may have links too.
 	 */
 	void addAll(Object part) {
 		if (part instanceof Map<?, ?> fields) {
@@ -46,6 +55,14 @@ final class RecordLinks {
 		}
 		else if (part instanceof Collection<?> parts) {
 			parts.forEach(this::addAll);
+		}
+		else if (part instanceof String text) {
+			Matcher link = TEXT_LINK.matcher(text);
+			if (link.matches()) {
+				Stream.of(RecordType.values())
+					.filter((type) -> RecordChange.kind(type).equals(link.group(1)))
+					.forEach((type) -> add(type, link.group(2)));
+			}
 		}
 	}
 

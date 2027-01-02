@@ -113,12 +113,7 @@ Java 25, Spring Boot 4, Spring AI, Spring Authorization Server with [mcp-securit
 ./gradlew build
 ```
 
-`LiveGrampsTests` and the tests of the editing tools work with a real Gramps Web, change the tree in it and are skipped without one. To run them, you need Docker:
-
-```sh
-./scripts/start-test-gramps.sh
-TEST_GRAMPS_URL=http://localhost:5555 ./gradlew build
-```
+`LiveGrampsTests` and the tests of the editing tools work with a real Gramps Web, which [Testcontainers](https://java.testcontainers.org) starts in Docker. The image takes about 3 GB. Without Docker these tests are skipped.
 
 ## License
 

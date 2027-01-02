@@ -9,18 +9,14 @@ import java.util.stream.Stream;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.jayway.jsonpath.DocumentContext;
-import io.github.nixel2007.gramps.FakeGramps;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpMethod;
-import org.springframework.web.client.RestClient;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.within;
 
-@EnabledIfEnvironmentVariable(named = "TEST_GRAMPS_URL", matches = ".+")
 class HistoryToolsTests extends LiveToolsTest {
 
 	@Test
@@ -292,17 +288,6 @@ class HistoryToolsTests extends LiveToolsTest {
 	}
 
 	private record Saved(String handle, @JsonProperty("new") Map<String, Object> current) {
-	}
-
-	private static RestClient gramps() {
-		RestClient client = RestClient.create(System.getenv("TEST_GRAMPS_URL") + "/api");
-		Map<String, String> tokens = client.post()
-			.uri("/token/")
-			.body(Map.of("username", FakeGramps.USERNAME, "password", FakeGramps.PASSWORD))
-			.retrieve()
-			.body(new ParameterizedTypeReference<>() {
-			});
-		return client.mutate().defaultHeaders((headers) -> headers.setBearerAuth(tokens.get("access_token"))).build();
 	}
 
 	/**

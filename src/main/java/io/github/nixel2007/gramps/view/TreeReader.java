@@ -1,11 +1,14 @@
 package io.github.nixel2007.gramps.view;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
@@ -113,15 +116,121 @@ public class TreeReader {
 	public Known find(String text, RecordType type) {
 		RecordId id = (type != null) ? RecordId.parse(text, type) : RecordId.parse(text);
 		Gramps.Entry entry = this.tree.readBriefly(id);
-		Gramps.Profile profile = entry.profile();
-		String name = switch (id.type()) {
-			case PERSON -> Names.person(profile);
-			case FAMILY -> Names.family(profile);
+		id.requireName(name(id.type(), entry), (id.type() == RecordType.PERSON) ? Names.others(entry)
+				: Stream.ofNullable(entry.type()).toList());
+		return known(id.type(), entry);
+	}
+
+	private static Known known(RecordType type, Gramps.Entry entry) {
+		return new Known(type, entry.grampsId(), entry.handle(), Names.withId(entry.grampsId(), name(type, entry)));
+	}
+
+	private static String name(RecordType type, Gramps.Entry entry) {
+		return switch (type) {
+			case PERSON -> Names.person(entry.profile());
+			case FAMILY -> Names.family(entry.profile());
 			default -> Names.record(entry);
 		};
-		id.requireName(name, (id.type() == RecordType.PERSON) ? Names.others(entry)
-				: Stream.ofNullable(entry.type()).toList());
-		return new Known(id.type(), entry.grampsId(), entry.handle(), Names.withId(entry.grampsId(), name));
+	}
+
+	/**
+	 * @return records that are in the tree, by handle
+	 */
+	public Map<String, Known> known(RecordType type, Set<String> handles) {
+		Map<String, Known> known = new LinkedHashMap<>();
+		this.tree.read(type, handles).forEach((handle, entry) -> known.put(handle, known(type, entry)));
+		return known;
+	}
+
+	/**
+	 * @return records that link to this one
+	 */
+	public List<Known> users(Known record) {
+		Gramps.Entry entry = this.tree.readWithUsers(record.type(), Set.of(record.handle())).get(record.handle());
+		if (entry == null) {
+			return List.of();
+		}
+		return entry.backlinks()
+			.entrySet()
+			.stream()
+			.flatMap((kind) -> known(RecordType.valueOf(kind.getKey().toUpperCase(Locale.ROOT)),
+					new LinkedHashSet<>(kind.getValue()))
+				.values()
+				.stream())
+			.toList();
+	}
+
+	/**
+	 * @return handles of events, citations, notes and media files of a record, by their kind
+	 */
+	public Map<RecordType, Set<String>> attached(Known record) {
+		Gramps.Entry entry = this.tree.read(new RecordId(record.type(), record.id(), null));
+		Gramps.Extended extended = entry.extended();
+		return Map.of(RecordType.EVENT, handles(extended.events()), RecordType.CITATION, handles(extended.citations()),
+				RecordType.NOTE, handles(extended.notes()), RecordType.MEDIA, handles(extended.media()));
+	}
+
+	private static Set<String> handles(List<Gramps.Entry> records) {
+		return records.stream()
+			.map(Gramps.Entry::handle)
+			.filter(Objects::nonNull)
+			.collect(Collectors.toCollection(LinkedHashSet::new));
+	}
+
+	/**
+	 * @return those of the records that no other record links to
+	 */
+	public List<String> unused(RecordType type, Set<String> handles) {
+		return this.tree.readWithUsers(type, handles)
+			.values()
+			.stream()
+			.filter((entry) -> entry.backlinks().values().stream().allMatch(List::isEmpty))
+			.map((entry) -> label(type, entry))
+			.toList();
+	}
+
+	/**
+	 * @return IDs and names of the records that are in the tree, by handle
+	 */
+	public Map<String, String> labels(RecordType type, Set<String> handles) {
+		Map<String, String> labels = new LinkedHashMap<>();
+		this.tree.read(type, handles).forEach((handle, entry) -> labels.put(handle, label(type, entry)));
+		return labels;
+	}
+
+	/**
+	 * Events have only their kind here, as in the lists of people.
+	 */
+	private static String label(RecordType type, Gramps.Entry entry) {
+		return (type == RecordType.EVENT) ? Names.withId(entry.grampsId(), entry.type()) : known(type, entry).record();
+	}
+
+	/**
+	 * @param names the main one and the others, as a given name and a surname
+	 * @param parentFamilies handles
+	 */
+	public record Namesake(Relative person, String sex, List<Gramps.Name> names, String birth, String death,
+			List<String> parentFamilies) {
+	}
+
+	/**
+	 * @return everybody in the tree, to compare them with each other
+	 */
+	public List<Namesake> everybody() {
+		return this.tree.people().stream().map(TreeReader::namesake).toList();
+	}
+
+	private static Namesake namesake(Gramps.Entry entry) {
+		Gramps.Profile person = entry.profile();
+		Gramps.Name main = new Gramps.Name(null, person.nameGiven(),
+				List.of(new Gramps.Surname(null, person.nameSurname())), null);
+		return new Namesake(relative(person), sex(person),
+				Stream.concat(Stream.of(main), entry.alternateNames().stream()).toList(), date(person.birth()),
+				date(person.death()), entry.parentFamilyList());
+	}
+
+	private static String date(Gramps.Profile event) {
+		return (event != null) ? Names.textOrNull(event.date()) : null;
 	}
 
 	/**
@@ -215,7 +324,7 @@ public class TreeReader {
 	private Map<String, Gramps.Entry> citations(Gramps.Entry entry) {
 		Set<String> handles = new LinkedHashSet<>(entry.citationList());
 		entry.extended().events().forEach((event) -> handles.addAll(event.citationList()));
-		return this.tree.citations(handles);
+		return this.tree.read(RecordType.CITATION, handles);
 	}
 
 	private static List<String> sources(List<String> handles, Map<String, Gramps.Entry> citations) {

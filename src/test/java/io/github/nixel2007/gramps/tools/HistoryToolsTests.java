@@ -1,0 +1,151 @@
+package io.github.nixel2007.gramps.tools;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+
+import com.jayway.jsonpath.DocumentContext;
+import org.junit.jupiter.api.Test;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.within;
+
+class HistoryToolsTests extends LiveToolsTest {
+
+	@Test
+	void historyOfRecordShowsWhatWasAndWhatIs() throws Exception {
+		String person = person("Егор", "Пробный");
+		change("edit_person", "{\"person\": \"" + person + "\", \"givenName\": \"Георгий\", \"sex\": \"UNKNOWN\"}");
+
+		DocumentContext history = read("get_history", "record", id(person));
+
+		assertThat(history.<Integer>read("$.total")).isEqualTo(2);
+		assertThat(history.<List<Integer>>read("$.edits[*].number")).isSortedAccordingTo((a, b) -> b - a);
+		assertThat(history.<String>read("$.edits[0].user")).isEqualTo("tester");
+		assertThat(Instant.parse(history.read("$.edits[0].time"))).isCloseTo(Instant.now(),
+				within(5, java.time.temporal.ChronoUnit.MINUTES));
+		assertThat(history.<String>read("$.edits[0].records[0].record")).isEqualTo(id(person) + " Георгий Пробный");
+		assertThat(history.<String>read("$.edits[0].records[0].action")).isEqualTo("CHANGED");
+		assertThat(history.<List<Map<String, Object>>>read("$.edits[0].records[0].changes")).containsExactlyInAnyOrder(
+				Map.of("field", "name", "before", "Егор Пробный", "after", "Георгий Пробный"),
+				Map.of("field", "sex", "before", "male", "after", "unknown"));
+		assertThat(history.<String>read("$.edits[1].records[0].action")).isEqualTo("CREATED");
+		assertThat(history.<String>read("$.edits[1].records[0].record")).isEqualTo(person);
+	}
+
+	@Test
+	void linkedRecordsDatesAndKindsAreReadable() throws Exception {
+		String place = create("create_place", "{\"name\": \"Демкино\", \"type\": \"Village\"}");
+		String person = person("Егор", "Пробный");
+		change("add_event", "{\"record\": \"" + person + "\", \"event\": {\"type\": \"Death\", \"date\": \"1801\"}}");
+		String death = eventsOf(person).getFirst();
+		change("edit_event", "{\"event\": \"" + death + "\", \"type\": \"Burial\", "
+				+ "\"date\": \"between 1802 and 1803 (Julian)\", \"place\": \"" + place + "\"}");
+
+		assertThat(read("get_history", "record", person).<List<Map<String, Object>>>read(
+				"$.edits[*].records[*].changes[*]"))
+			.containsExactly(Map.of("field", "events", "after", id(death) + " Burial"));
+		assertThat(read("get_history", "record", id(death)).<List<Map<String, Object>>>read(
+				"$.edits[0].records[0].changes"))
+			.containsExactlyInAnyOrder(Map.of("field", "kind", "before", "Death", "after", "Burial"),
+					Map.of("field", "date", "before", "1801", "after", "between 1802 and 1803 (Julian)"),
+					Map.of("field", "place", "after", place));
+	}
+
+	@Test
+	void historyOfTheTreeNamesDeletedRecordsToo() throws Exception {
+		String person = person("Егор", "Удалённый");
+		change("delete_records", "{\"records\": [\"" + person + "\"]}");
+
+		DocumentContext history = change("get_history", "{}");
+
+		assertThat(history.<Integer>read("$.total")).isGreaterThan(1);
+		assertThat(history.<String>read("$.edits[0].records[0].record")).isEqualTo(person);
+		assertThat(history.<String>read("$.edits[0].records[0].action")).isEqualTo("DELETED");
+		assertThat(history.<String>read("$.edits[1].records[0].action")).isEqualTo("CREATED");
+	}
+
+	@Test
+	void editIsUndone() throws Exception {
+		String person = person("Егор", "Пробный");
+		change("edit_person", "{\"person\": \"" + person + "\", \"givenName\": \"Георгий\"}");
+
+		DocumentContext undone = undo(lastEdit(id(person)));
+
+		assertThat(undone.<String>read("$.action")).isEqualTo("UNDONE");
+		assertThat(undone.<String>read("$.record")).isEqualTo(person);
+		assertThat(undone.<List<Map<String, Object>>>read("$.changes")).containsExactly(
+				Map.of("field", "person", "before", id(person) + " Георгий Пробный", "after", person));
+		assertThat(read("get_person", "person", person).<String>read("$.person")).isEqualTo(person);
+	}
+
+	@Test
+	void deletedRecordComesBackWithItsLinks() throws Exception {
+		String father = person("Иван", "Пробный");
+		String family = create("create_family",
+				"{\"father\": \"" + father + "\", \"children\": [\"" + person("Пётр", "Пробный") + "\"]}");
+		change("delete_records", "{\"records\": [\"" + father + "\"], \"evenIfUsed\": true}");
+
+		DocumentContext undone = undo(change("get_history", "{}").read("$.edits[0].number"));
+
+		assertThat(undone.<List<String>>read("$.restored")).containsExactly(father);
+		assertThat(undone.<List<String>>read("$.alsoChanged")).containsExactly(family);
+		assertThat(undone.<Map<String, Object>>read("$")).doesNotContainKey("deleted");
+		assertThat(read("get_family", "family", family).<String>read("$.father.person")).isEqualTo(father);
+	}
+
+	@Test
+	void mergeIsUndone() throws Exception {
+		String kept = person("Егор", "Пробный");
+		String duplicate = person("Егор", "Пробник");
+		String family = create("create_family", "{\"father\": \"" + duplicate + "\"}");
+		change("merge_records", "{\"keep\": \"" + kept + "\", \"duplicate\": \"" + duplicate + "\"}");
+
+		DocumentContext undone = undo(lastEdit(id(kept)));
+
+		assertThat(undone.<List<String>>read("$.restored")).containsExactly(duplicate);
+		assertThat(read("get_family", "family", id(family)).<String>read("$.father.person")).isEqualTo(duplicate);
+		assertThat(read("get_person", "person", kept).<Map<String, Object>>read("$")).doesNotContainKeys("otherNames",
+				"families", "attributes");
+	}
+
+	@Test
+	void newRecordIsDeletedByUndo() throws Exception {
+		String person = person("Егор", "Пробный");
+
+		assertThat(undo(lastEdit(id(person))).<List<String>>read("$.deleted")).containsExactly(person);
+		assertThat(error("get_person", "{\"person\": \"" + id(person) + "\"}")).contains("There is no person");
+	}
+
+	@Test
+	void editIsNotUndoneIfTheRecordHasChangedSince() throws Exception {
+		String person = person("Егор", "Пробный");
+		change("edit_person", "{\"person\": \"" + person + "\", \"givenName\": \"Георгий\"}");
+		int first = lastEdit(id(person));
+		change("edit_person", "{\"person\": \"" + id(person) + "\", \"givenName\": \"Юрий\"}");
+		int second = lastEdit(id(person));
+
+		assertThat(error("undo_edit", "{\"edit\": " + first + "}")).contains(id(person) + " Юрий Пробный")
+			.contains("edit " + second);
+		assertThat(read("get_person", "person", id(person)).<String>read("$.person")).endsWith(" Юрий Пробный");
+
+		undo(second);
+		undo(first);
+		assertThat(read("get_person", "person", id(person)).<String>read("$.person")).isEqualTo(person);
+	}
+
+	@Test
+	void unknownEditIsReported() throws Exception {
+		assertThat(error("undo_edit", "{\"edit\": 999999999}")).contains("There is no edit 999999999")
+			.contains("get_history");
+	}
+
+	private DocumentContext undo(int edit) throws Exception {
+		return change("undo_edit", "{\"edit\": " + edit + "}");
+	}
+
+	private int lastEdit(String record) throws Exception {
+		return read("get_history", "record", record).read("$.edits[0].number");
+	}
+
+}

@@ -99,6 +99,36 @@ public class GrampsEdits {
 	}
 
 	/**
+	 * Deletes all the records or none. Other records lose the links to them, and what makes
+	 * no sense without them is deleted too, for example citations of a source.
+	 */
+	public List<RecordChange> deleteAll(RecordType type, List<String> handles) {
+		return ask((authorization) -> this.api.delete(authorization,
+				new GrampsEditApi.Doomed(type.collection(), handles)))
+			.stream()
+			.map(GrampsEditApi.Saved::toChange)
+			.toList();
+	}
+
+	/**
+	 * Moves everything from the duplicate to the record that stays and deletes the
+	 * duplicate.
+	 * @param options empty for most kinds of records
+	 */
+	public void merge(RecordType type, String kept, String duplicate, Map<String, String> options) {
+		try {
+			ask((authorization) -> {
+				this.api.merge(authorization, type.collection(), kept, duplicate, options);
+				return null;
+			});
+		}
+		catch (HttpClientErrorException.Conflict ex) {
+			throw new IllegalArgumentException(
+					"Gramps Web does not merge these records: " + ex.getResponseBodyAsString(), ex);
+		}
+	}
+
+	/**
 	 * @return the handle and the ID of the new record
 	 */
 	public Uploaded upload(MediaType type, Resource file) {

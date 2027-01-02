@@ -10,6 +10,8 @@ import java.util.regex.Pattern;
 
 import io.github.nixel2007.gramps.api.Draft;
 
+import org.springframework.util.StringUtils;
+
 /**
  * Dates in the same words in which Gramps Web shows them.
  */
@@ -33,9 +35,19 @@ public final class DateText {
 
 	private static final Map<String, Integer> MODIFIERS = Map.of("before", 1, "after", 2, "about", 3);
 
+	private static final List<String> QUALITY_WORDS = List.of("", "estimated ", "calculated ");
+
+	/**
+	 * In the order of Gramps. The tools take only the first two.
+	 */
+	private static final List<String> CALENDARS = List.of("Gregorian", "Julian", "Hebrew", "French Republican",
+			"Persian", "Islamic", "Swedish");
+
 	private static final int RANGE = 4;
 
 	private static final int SPAN = 5;
+
+	private static final int ONLY_TEXT = 6;
 
 	private static final int FROM = 7;
 
@@ -68,6 +80,52 @@ public final class DateText {
 			throw notUnderstood(text);
 		}
 		return date(modifier(found), quality, julian, days);
+	}
+
+	/**
+	 * @param date as Gramps stores it
+	 * @return null if there is no date
+	 */
+	public static String text(Map<?, ?> date) {
+		List<?> days = (List<?>) date.get("dateval");
+		if (days == null || number(date, "modifier") == ONLY_TEXT || days.size() < 4) {
+			return StringUtils.hasText((String) date.get("text")) ? (String) date.get("text") : null;
+		}
+		String first = day(days.subList(0, 4));
+		if (first == null) {
+			return null;
+		}
+		String second = (days.size() > 4) ? day(days.subList(4, days.size())) : null;
+		String text = switch (number(date, "modifier")) {
+			case 1 -> "before " + first;
+			case 2 -> "after " + first;
+			case 3 -> "about " + first;
+			case RANGE -> "between " + first + " and " + second;
+			case SPAN -> "from " + first + " to " + second;
+			case FROM -> "from " + first;
+			case TO -> "to " + first;
+			default -> first;
+		};
+		int calendar = number(date, "calendar");
+		return QUALITY_WORDS.get(number(date, "quality")) + text
+				+ ((calendar > 0 && calendar < CALENDARS.size()) ? " (" + CALENDARS.get(calendar) + ")" : "");
+	}
+
+	private static int number(Map<?, ?> date, String field) {
+		return (date.get(field) instanceof Number number) ? number.intValue() : 0;
+	}
+
+	/**
+	 * @return null for an empty date
+	 */
+	private static String day(List<?> parts) {
+		int day = ((Number) parts.get(0)).intValue();
+		int month = ((Number) parts.get(1)).intValue();
+		int year = ((Number) parts.get(2)).intValue();
+		if (year == 0 && month == 0 && day == 0) {
+			return null;
+		}
+		return year + ((month != 0) ? "-%02d".formatted(month) : "") + ((day != 0) ? "-%02d".formatted(day) : "");
 	}
 
 	/**

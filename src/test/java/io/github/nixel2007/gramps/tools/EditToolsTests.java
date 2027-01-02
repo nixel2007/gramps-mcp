@@ -5,41 +5,19 @@ import java.util.Map;
 
 import com.jayway.jsonpath.DocumentContext;
 import io.github.nixel2007.gramps.FakeGramps;
-import io.github.nixel2007.gramps.ServerTest;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.MediaType;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.web.client.RestClient;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/**
- * Edits go to a real Gramps Web, because only it knows which records it accepts. Every
- * test makes its own records: see "Development" in the README.
- */
-@EnabledIfEnvironmentVariable(named = "TEST_GRAMPS_URL", matches = ".+")
-class EditToolsTests extends ServerTest {
-
-	private String token;
-
-	@DynamicPropertySource
-	static void liveGramps(DynamicPropertyRegistry registry) {
-		registry.add("app.gramps-url", () -> System.getenv("TEST_GRAMPS_URL"));
-	}
-
-	@BeforeEach
-	void connect() throws Exception {
-		this.token = connectedAgent();
-	}
+class EditToolsTests extends LiveToolsTest {
 
 	@Test
 	void personIsCreatedWithEvents() throws Exception {
@@ -200,7 +178,7 @@ class EditToolsTests extends ServerTest {
 	@Test
 	void eventIsAddedAndEdited() throws Exception {
 		String person = person("Егор", "Пробный");
-		String place = create("create_place", "{\"name\": \"Захаркино\", \"type\": \"Village\"}");
+		String place = create("create_place", "{\"name\": \"Пробное\", \"type\": \"Village\"}");
 
 		DocumentContext added = change("add_event", "{\"record\": \"" + person
 				+ "\", \"event\": {\"type\": \"Death\", \"date\": \"between 1782 and 1795\"}}");
@@ -213,7 +191,7 @@ class EditToolsTests extends ServerTest {
 		assertThat(added.<String>read("$.changes[0].after")).startsWith(event).contains("between 1782 and 1795");
 		assertThat(edited.<List<Map<String, String>>>read("$.changes")).contains(
 				Map.of("field", "date", "before", "between 1782 and 1795", "after", "1790"),
-				Map.of("field", "place", "after", "Захаркино"));
+				Map.of("field", "place", "after", "Пробное"));
 		assertThat(read("get_person", "person", person).<List<Object>>read("$.events[*].place")).isEmpty();
 	}
 
@@ -493,40 +471,6 @@ class EditToolsTests extends ServerTest {
 		assertThat(error("add_event",
 				"{\"record\": \"" + person("Егор", "Пробный") + "\", \"event\": {\"type\": \"Birth\", \"when\": \"1733\"}}"))
 			.contains("when");
-	}
-
-	private String person(String givenName, String surname) throws Exception {
-		return create("create_person",
-				"{\"givenName\": \"" + givenName + "\", \"surname\": \"" + surname + "\", \"sex\": \"MALE\"}");
-	}
-
-	private String create(String tool, String arguments) throws Exception {
-		return change(tool, arguments).read("$.record");
-	}
-
-	private DocumentContext change(String tool, String arguments) throws Exception {
-		return result(call(this.token, tool, arguments));
-	}
-
-	private DocumentContext read(String tool, String argument, String value) throws Exception {
-		return result(call(this.token, tool, "{\"" + argument + "\": \"" + value.replace("\"", "\\\"") + "\"}"));
-	}
-
-	private static DocumentContext result(DocumentContext answer) {
-		assertThat(answer.<Map<String, Object>>read("$")).as(answer.jsonString()).containsKey("result");
-		assertThat(answer.<Object>read("$.result.isError")).as(answer.jsonString()).isNotEqualTo(true);
-		return com.jayway.jsonpath.JsonPath.parse(answer.<Object>read("$.result.structuredContent"));
-	}
-
-	private String error(String tool, String arguments) throws Exception {
-		DocumentContext answer = call(this.token, tool, arguments);
-		assertThat(answer.<Map<String, Object>>read("$")).as(answer.jsonString()).containsKey("result");
-		assertThat(answer.<Boolean>read("$.result.isError")).as(answer.jsonString()).isTrue();
-		return answer.read("$.result.content[0].text");
-	}
-
-	private static String id(String record) {
-		return record.split(" ")[0];
 	}
 
 }

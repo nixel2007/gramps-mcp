@@ -17,8 +17,6 @@ import org.springframework.security.crypto.keygen.Base64StringKeyGenerator;
 import org.springframework.security.crypto.keygen.StringKeyGenerator;
 import org.springframework.security.oauth2.core.AuthorizationGrantType;
 import org.springframework.security.oauth2.core.ClientAuthenticationMethod;
-import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
-import org.springframework.security.oauth2.core.OAuth2ErrorCodes;
 import org.springframework.security.oauth2.core.OAuth2RefreshToken;
 import org.springframework.security.oauth2.core.endpoint.OAuth2ParameterNames;
 import org.springframework.security.oauth2.server.authorization.OAuth2Authorization;
@@ -32,6 +30,7 @@ import org.springframework.security.oauth2.server.authorization.token.OAuth2Toke
 import org.springframework.security.web.authentication.AuthenticationConverter;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 import org.springframework.security.web.util.matcher.RequestMatcher;
+import org.springframework.util.StringUtils;
 
 /**
  * Refresh tokens for agents without a secret, which Spring does not issue. OAuth 2.1
@@ -85,7 +84,7 @@ public class AgentRefreshTokens
 	public Authentication convert(HttpServletRequest request) {
 		String clientId = request.getParameter(OAuth2ParameterNames.CLIENT_ID);
 		String token = request.getParameter(OAuth2ParameterNames.REFRESH_TOKEN);
-		if (clientId == null || token == null || !this.tokenEndpoint.matches(request)
+		if (!StringUtils.hasText(clientId) || token == null || !this.tokenEndpoint.matches(request)
 				|| !AuthorizationGrantType.REFRESH_TOKEN.getValue()
 					.equals(request.getParameter(OAuth2ParameterNames.GRANT_TYPE))
 				|| request.getHeader(HttpHeaders.AUTHORIZATION) != null
@@ -105,10 +104,8 @@ public class AgentRefreshTokens
 					.get(OAuth2ParameterNames.REFRESH_TOKEN) instanceof String token)) {
 			return null;
 		}
-		RegisteredClient agent = this.agents.findByClientId(request.getName());
-		if (agent == null) {
-			throw new OAuth2AuthenticationException(OAuth2ErrorCodes.INVALID_CLIENT);
-		}
+		// Spring then checks that the token was given to this very agent
+		RegisteredClient agent = this.agents.findById(request.getName());
 		endConnectionIfUsed(agent, token);
 		return new OAuth2ClientAuthenticationToken(agent, ClientAuthenticationMethod.NONE, null);
 	}

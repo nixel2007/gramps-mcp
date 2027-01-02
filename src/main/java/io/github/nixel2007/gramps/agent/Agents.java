@@ -29,8 +29,7 @@ import org.springframework.web.client.RestClientException;
 
 /**
  * Agents are not registered here. The client ID is the address of a document in which the
- * agent describes itself, so the server keeps no list of them and any agent can be found
- * again after a restart.
+ * agent describes itself. The document is needed only while the agent is connecting.
  */
 public class Agents implements RegisteredClientRepository {
 
@@ -73,14 +72,25 @@ public class Agents implements RegisteredClientRepository {
 		throw new UnsupportedOperationException("Agents describe themselves and are not saved");
 	}
 
+	/**
+	 * For agents that are connected already. They are all treated alike, so the ID is enough,
+	 * and the agent works even if its site does not.
+	 */
 	@Override
 	public RegisteredClient findById(String id) {
-		return findByClientId(id);
+		return agent(id).authorizationGrantType(AuthorizationGrantType.REFRESH_TOKEN).build();
 	}
 
+	/**
+	 * For agents that are connecting: downloads the document.
+	 */
 	@Override
 	public RegisteredClient findByClientId(String clientId) {
 		return this.known.get(clientId, this::load);
+	}
+
+	void forget() {
+		this.known.invalidateAll();
 	}
 
 	private RegisteredClient load(String clientId) {
@@ -120,21 +130,27 @@ public class Agents implements RegisteredClientRepository {
 	private static RegisteredClient agent(URI address, OAuth2ClientRegistration description) {
 		String name = StringUtils.hasText(description.getClientName()) ? description.getClientName()
 				: address.getHost();
-		return RegisteredClient.withId(address.toString())
-			.clientId(address.toString())
-			.clientName(StringUtils.truncate(name, MAX_NAME_LENGTH))
-			.clientAuthenticationMethod(ClientAuthenticationMethod.NONE)
+		return agent(address.toString()).clientName(StringUtils.truncate(name, MAX_NAME_LENGTH))
 			.authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
 			.authorizationGrantType(AuthorizationGrantType.REFRESH_TOKEN)
 			.redirectUris((uris) -> uris.addAll(description.getRedirectUris()))
+			.build();
+	}
+
+	/**
+	 * What does not depend on the document.
+	 */
+	private static RegisteredClient.Builder agent(String id) {
+		return RegisteredClient.withId(id)
+			.clientId(id)
+			.clientAuthenticationMethod(ClientAuthenticationMethod.NONE)
 			.scope(SCOPE)
 			.clientSettings(ClientSettings.builder().requireProofKey(true).requireAuthorizationConsent(true).build())
 			.tokenSettings(TokenSettings.builder()
 				.accessTokenTimeToLive(Duration.ofHours(1))
 				.refreshTokenTimeToLive(Duration.ofDays(30))
 				.reuseRefreshTokens(false)
-				.build())
-			.build();
+				.build());
 	}
 
 }

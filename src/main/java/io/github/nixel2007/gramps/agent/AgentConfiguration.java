@@ -6,7 +6,6 @@ import org.springframework.jdbc.core.JdbcOperations;
 import org.springframework.security.config.annotation.web.configurers.oauth2.server.authorization.client.metadata.ClientIdMetadataDocumentResolver;
 import org.springframework.security.oauth2.server.authorization.OAuth2AuthorizationConsentService;
 import org.springframework.security.oauth2.server.authorization.OAuth2AuthorizationService;
-import org.springframework.security.oauth2.server.authorization.client.RegisteredClientRepository;
 
 @Configuration(proxyBeanMethods = false)
 class AgentConfiguration {
@@ -17,7 +16,7 @@ class AgentConfiguration {
 	}
 
 	@Bean
-	RegisteredClientRepository agents(ClientIdMetadataDocumentResolver documents) {
+	Agents agents(ClientIdMetadataDocumentResolver documents) {
 		return new Agents(documents);
 	}
 

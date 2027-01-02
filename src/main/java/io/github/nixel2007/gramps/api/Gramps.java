@@ -22,8 +22,8 @@ public final class Gramps {
 	 */
 	public record Entry(String handle, String grampsId, String type, String title, String author, String pubinfo,
 			String page, Integer confidence, String description, String desc, String mime, Text text, String lat,
-			@JsonProperty("long") String longitude, List<String> citationList, List<Attribute> attributeList,
-			List<Url> urls, List<RepositoryRef> reporefList, List<Name> alternateNames, List<String> parentFamilyList,
+			@JsonProperty("long") String longitude, List<String> citationList, List<String> noteList,
+			List<MediaRef> mediaList, List<Attribute> attributeList, List<Url> urls, List<RepositoryRef> reporefList, List<Name> alternateNames, List<String> parentFamilyList,
 			Profile profile, Extended extended, Map<String, List<String>> backlinks) {
 
 		public Entry {
@@ -32,11 +32,19 @@ public final class Gramps {
 			alternateNames = orEmpty(alternateNames);
 			reporefList = orEmpty(reporefList);
 			citationList = orEmpty(citationList);
+			noteList = orEmpty(noteList);
+			mediaList = orEmpty(mediaList);
 			attributeList = orEmpty(attributeList);
 			urls = orEmpty(urls);
 			extended = (extended != null) ? extended : new Extended(null, null, null, null, null, null);
 		}
 
+	}
+
+	/**
+	 * @param ref the handle of the media file
+	 */
+	public record MediaRef(String ref) {
 	}
 
 	public record Name(String type, String firstName, List<Surname> surnameList, String suffix) {

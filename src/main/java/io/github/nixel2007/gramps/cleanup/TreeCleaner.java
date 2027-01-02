@@ -73,13 +73,19 @@ public class TreeCleaner {
 		Map<String, Known> doomed = new LinkedHashMap<>();
 		this.editor.find(records).forEach((record) -> doomed.put(record.handle(), record));
 		this.edits.requireEditor();
-		// An empty family goes together with its last person, so what it has matters too
-		List<Known> families = requireUnused(doomed, evenIfUsed).stream()
-			.filter((user) -> user.type() == RecordType.FAMILY)
-			.toList();
+		List<Known> users = requireUnused(doomed, evenIfUsed);
+		// An empty family goes together with its last person, and a citation with its source, so
+		// what they have matters too
+		Stream<Known> families = users.stream().filter((user) -> user.type() == RecordType.FAMILY);
+		Set<String> citations = users.stream()
+			.filter((user) -> user.type() == RecordType.CITATION)
+			.map(Known::handle)
+			.collect(Collectors.toSet());
 		Map<RecordType, Set<String>> attached = new EnumMap<>(RecordType.class);
-		Stream.concat(doomed.values().stream(), families.stream())
-			.forEach((record) -> this.reader.attached(record)
+		Stream
+			.concat(Stream.concat(doomed.values().stream(), families).map(this.reader::attached),
+					Stream.of(this.reader.attachedToCitations(citations)))
+			.forEach((kinds) -> kinds
 				.forEach((type, handles) -> attached.computeIfAbsent(type, (key) -> new LinkedHashSet<>())
 					.addAll(handles)));
 		return deleted(RecordChange.merged(delete(doomed)), attached, doomed);
@@ -204,7 +210,12 @@ public class TreeCleaner {
 		Map<String, String> options = (kept.type() == RecordType.FAMILY) ? parents(kept, gone) : Map.of();
 		ChangeView merged = this.editor.changeBy(kept.type(), kept.id(), Action.MERGED,
 				() -> this.edits.merge(kept.type(), kept.handle(), gone.handle(), options));
-		return merged.withDeleted(deletedByMerge(gone));
+		List<String> deleted = deletedByMerge(gone);
+		return deleted.isEmpty()
+				? merged.withDeleted(List.of(gone.record()))
+					.withWarning("Other records, for example a family, may have been deleted together with "
+							+ gone.record() + ", but the history does not tell which ones.")
+				: merged.withDeleted(deleted);
 	}
 
 	/**
@@ -236,6 +247,7 @@ public class TreeCleaner {
 	 * Gramps Web does not tell it, but writes it into the history. The last edit of the
 	 * duplicate is this merge, while the record that stays may have been changed again. By this
 	 * time the records are merged, so a failure here is not a failure of the merge.
+	 * @return empty if it is not known
 	 */
 	private List<String> deletedByMerge(Known gone) {
 		try {
@@ -249,11 +261,10 @@ public class TreeCleaner {
 				.flatMap(List::stream)
 				.filter(RecordChange::isGone)
 				.toList();
-			List<String> names = this.texts.of(deleted).records(deleted.stream());
-			return names.isEmpty() ? List.of(gone.record()) : names;
+			return this.texts.of(deleted).records(deleted.stream());
 		}
 		catch (RestClientException ex) {
-			return List.of(gone.record());
+			return List.of();
 		}
 	}
 

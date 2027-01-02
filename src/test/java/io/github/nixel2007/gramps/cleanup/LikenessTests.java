@@ -35,7 +35,8 @@ class LikenessTests {
 	@CsvSource(nullValues = "-", value = { "1850, -, 1855, -, true", "1850, -, 1856, -, false",
 			"about 1733, -, 1735-02-01, -, true", "between 1840 and 1850, -, 1845, -, true",
 			"1850, 1900, 1850, 1920, false", "-, 1801, 1802, -, false", "-, 1801, -, 1801, true",
-			"before 1800, -, 1750, -, false", "-, -, -, -, false", "1699/700-01-12, -, 1650, -, false" })
+			"before 1800, -, 1750, -, false", "-, -, -, -, false", "1699/700-01-12, -, 1650, -, false",
+			"1700-01-12, -, 1700, 1699/700-02-12, true", "1721/2-01-12, -, 1727, -, true" })
 	void datesDecide(String birth, String death, String otherBirth, String otherDeath, boolean alike) {
 		assertThat(compare(person("Егор|Смирнов", birth, death), person("Егор|Смирнов", otherBirth, otherDeath)))
 			.isEqualTo(alike);
@@ -85,6 +86,22 @@ class LikenessTests {
 			.isGreaterThan(Likeness.of(person, less, false).orElseThrow().score());
 		assertThat(Likeness.of(person, less, false).orElseThrow().reasons()).containsExactly("the same name",
 				"born at most 4 years apart");
+	}
+
+	/**
+	 * A year that is not exact can only agree with another one.
+	 */
+	@ParameterizedTest
+	@CsvSource({ "1850-02-01, 1850, born in the same year", "1721/2-01-12, 1722, born in the same year",
+			"between 1840 and 1850, 1845, the dates of birth agree",
+			"between 1840 and 1850, 1852, the dates of birth almost agree",
+			"about 1850, 1850, the dates of birth agree" })
+	void reasonPromisesNoMoreThanTheDatesDo(String birth, String otherBirth, String reason) {
+		assertThat(Likeness
+			.of(new Likeness.Person(person("Егор|Смирнов", birth, null)),
+					new Likeness.Person(person("Егор|Смирнов", otherBirth, null)), false)
+			.orElseThrow()
+			.reasons()).containsExactly("the same name", reason);
 	}
 
 	private static boolean compare(Namesake first, Namesake second) {

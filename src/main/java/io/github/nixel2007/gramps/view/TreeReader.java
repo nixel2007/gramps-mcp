@@ -1,6 +1,7 @@
 package io.github.nixel2007.gramps.view;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -154,14 +155,29 @@ public class TreeReader {
 	 * @return records that link to any of these
 	 */
 	public List<Known> users(RecordType type, Set<String> handles) {
+		return users(this.tree.readWithUsers(type, handles).values());
+	}
+
+	/**
+	 * @return records that have any of these tags
+	 */
+	public List<Known> tagUsers(Set<String> tags) {
+		return users(this.tree.readTagsWithUsers(tags).values());
+	}
+
+	/**
+	 * @return those of the tags that are in the tree
+	 */
+	public Set<String> knownTags(Set<String> tags) {
+		return this.tree.readTagsWithUsers(tags).keySet();
+	}
+
+	private List<Known> users(Collection<Gramps.Entry> used) {
 		Map<RecordType, Set<String>> users = new EnumMap<>(RecordType.class);
-		this.tree.readWithUsers(type, handles)
-			.values()
-			.forEach((entry) -> entry.backlinks()
-				.forEach((kind, links) -> users
-					.computeIfAbsent(RecordType.valueOf(kind.toUpperCase(Locale.ROOT)),
-							(key) -> new LinkedHashSet<>())
-					.addAll(links)));
+		used.forEach((entry) -> entry.backlinks()
+			.forEach((kind, links) -> users
+				.computeIfAbsent(RecordType.valueOf(kind.toUpperCase(Locale.ROOT)), (key) -> new LinkedHashSet<>())
+				.addAll(links)));
 		return users.entrySet()
 			.stream()
 			.flatMap((kind) -> known(kind.getKey(), kind.getValue()).values().stream())
@@ -176,6 +192,19 @@ public class TreeReader {
 		Gramps.Extended extended = entry.extended();
 		return Map.of(RecordType.EVENT, handles(extended.events()), RecordType.CITATION, handles(extended.citations()),
 				RecordType.NOTE, handles(extended.notes()), RecordType.MEDIA, handles(extended.media()));
+	}
+
+	/**
+	 * @return the same for many citations at once
+	 */
+	public Map<RecordType, Set<String>> attachedToCitations(Set<String> citations) {
+		Collection<Gramps.Entry> entries = this.tree.read(RecordType.CITATION, citations).values();
+		return Map.of(RecordType.NOTE,
+				entries.stream().flatMap((entry) -> entry.noteList().stream()).collect(Collectors.toSet()),
+				RecordType.MEDIA, entries.stream()
+					.flatMap((entry) -> entry.mediaList().stream())
+					.map(Gramps.MediaRef::ref)
+					.collect(Collectors.toSet()));
 	}
 
 	private static Set<String> handles(List<Gramps.Entry> records) {

@@ -78,6 +78,13 @@ public class GrampsTree {
 				(authorization, part) -> this.api.byHandlesWithUsers(authorization, type.collection(), part));
 	}
 
+	/**
+	 * Tags are no records for Gramps itself, but Gramps Web gives them in the same way.
+	 */
+	public Map<String, Gramps.Entry> readTagsWithUsers(Set<String> handles) {
+		return read(handles, (authorization, part) -> this.api.byHandlesWithUsers(authorization, "tags", part));
+	}
+
 	private Map<String, Gramps.Entry> read(Set<String> handles,
 			BiFunction<String, String, List<Gramps.Entry>> request) {
 		Map<String, Gramps.Entry> records = new LinkedHashMap<>();

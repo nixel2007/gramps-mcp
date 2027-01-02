@@ -1,11 +1,19 @@
 package io.github.nixel2007.gramps.tools;
 
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
+import java.util.stream.Stream;
 
 import com.jayway.jsonpath.DocumentContext;
+import io.github.nixel2007.gramps.FakeGramps;
 import org.junit.jupiter.api.Test;
+
+import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.http.HttpMethod;
+import org.springframework.web.client.RestClient;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.within;
@@ -164,6 +172,87 @@ class HistoryToolsTests extends LiveToolsTest {
 			.contains("Nothing is undone")
 			.contains("edit " + deletion);
 		assertThat(read("get_person", "person", person).<Map<String, Object>>read("$")).doesNotContainKey("notes");
+	}
+
+	/**
+	 * People make tags in Gramps Web, and it does not take them off when they are deleted.
+	 */
+	@Test
+	void newTagThatIsUsedStays() throws Exception {
+		String tag = saved(HttpMethod.POST, "/tags/", tag());
+		int creation = change("get_history", "{}").read("$.edits[0].number");
+		String note = saved(HttpMethod.POST, "/notes/", note(tag));
+
+		assertThat(error("undo_edit", "{\"edit\": " + creation + "}")).contains("О метке")
+			.contains("Nothing is undone")
+			.contains("in Gramps Web");
+
+		saved(HttpMethod.PUT, "/notes/" + note, note(note, null));
+		assertThat(undo(creation).<List<String>>read("$.deleted")).singleElement().asString().startsWith("Tag ");
+	}
+
+	@Test
+	void tagDeletedSinceDoesNotComeBackOnRecords() throws Exception {
+		String tag = saved(HttpMethod.POST, "/tags/", tag());
+		String note = saved(HttpMethod.POST, "/notes/", note(tag));
+		saved(HttpMethod.PUT, "/notes/" + note, note(note, null));
+		int takingOff = change("get_history", "{}").read("$.edits[0].number");
+		saved(HttpMethod.DELETE, "/tags/" + tag, Map.of());
+		int deletion = change("get_history", "{}").read("$.edits[0].number");
+
+		assertThat(error("undo_edit", "{\"edit\": " + takingOff + "}")).contains("Nothing is undone")
+			.contains("edit " + deletion);
+
+		undo(deletion);
+		assertThat(undo(takingOff).<String>read("$.action")).isEqualTo("UNDONE");
+	}
+
+	private static Map<String, Object> tag() {
+		return Map.of("_class", "Tag", "name", "Метка " + UUID.randomUUID(), "color", "#000000", "priority", 0);
+	}
+
+	private static Map<String, Object> note(String tag) {
+		return Map.of("_class", "Note", "text", Map.of("_class", "StyledText", "string", "О метке"), "tag_list",
+				List.of(tag));
+	}
+
+	private Map<String, Object> note(String handle, String tag) {
+		Map<String, Object> note = new HashMap<>(gramps().get()
+			.uri("/notes/" + handle)
+			.retrieve()
+			.body(new ParameterizedTypeReference<Map<String, Object>>() {
+			}));
+		note.put("_class", "Note");
+		note.put("text", Map.of("_class", "StyledText", "string", "О метке"));
+		note.put("tag_list", Stream.ofNullable(tag).toList());
+		return note;
+	}
+
+	/**
+	 * Does what the tools do not do.
+	 * @return the handle
+	 */
+	private String saved(HttpMethod method, String path, Map<String, Object> record) {
+		return gramps().method(method)
+			.uri(path)
+			.body(record)
+			.retrieve()
+			.body(new ParameterizedTypeReference<List<Map<String, Object>>>() {
+			})
+			.getFirst()
+			.get("handle")
+			.toString();
+	}
+
+	private static RestClient gramps() {
+		RestClient client = RestClient.create(System.getenv("TEST_GRAMPS_URL") + "/api");
+		Map<String, String> tokens = client.post()
+			.uri("/token/")
+			.body(Map.of("username", FakeGramps.USERNAME, "password", FakeGramps.PASSWORD))
+			.retrieve()
+			.body(new ParameterizedTypeReference<>() {
+			});
+		return client.mutate().defaultHeaders((headers) -> headers.setBearerAuth(tokens.get("access_token"))).build();
 	}
 
 	@Test

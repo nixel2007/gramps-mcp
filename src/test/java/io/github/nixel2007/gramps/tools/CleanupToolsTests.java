@@ -57,6 +57,21 @@ class CleanupToolsTests extends LiveToolsTest {
 			.doesNotContain(shared);
 	}
 
+	/**
+	 * Gramps Web deletes citations together with their source.
+	 */
+	@Test
+	void notesOfCitationsThatGoWithTheSourceAreNamed() throws Exception {
+		String source = create("create_source", "{\"title\": \"Лишняя книга\"}");
+		String citation = create("create_citation", "{\"source\": \"" + source + "\", \"page\": \"л. 1\"}");
+		String note = create("add_note", "{\"text\": \"О листе\", \"attachTo\": [" + quoted(citation) + "]}");
+
+		DocumentContext deleted = delete(true, source);
+
+		assertThat(deleted.<List<String>>read("$.deleted")).contains(source).hasSize(2);
+		assertThat(deleted.<List<String>>read("$.unused")).containsExactly(note);
+	}
+
 	@Test
 	void emptyFamilyGoesWithItsLastPerson() throws Exception {
 		String father = person("Иван", "Лишний");

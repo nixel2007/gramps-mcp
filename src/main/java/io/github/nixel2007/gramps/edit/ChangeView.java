@@ -1,6 +1,7 @@
 package io.github.nixel2007.gramps.edit;
 
 import java.util.List;
+import java.util.stream.Stream;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonInclude.Include;
@@ -49,6 +50,12 @@ public record ChangeView(@Nullable String record, Action action, @Nullable Strin
 	public ChangeView withDeleted(List<String> records) {
 		return new ChangeView(this.record, this.action, this.link, this.changes, records, this.restored,
 				this.alsoChanged, this.unused, this.warnings);
+	}
+
+	public ChangeView withWarning(String warning) {
+		return new ChangeView(this.record, this.action, this.link, this.changes, this.deleted, this.restored,
+				this.alsoChanged, this.unused,
+				Stream.concat(Stream.ofNullable(this.warnings).flatMap(List::stream), Stream.of(warning)).toList());
 	}
 
 }

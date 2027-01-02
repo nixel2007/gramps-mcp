@@ -20,6 +20,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
+import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
@@ -100,6 +101,25 @@ class TreeHistoryTests {
 
 		assertThat(undone).isNotNull();
 		assertThat(undone.alsoChanged()).containsExactly("S0001 Book");
+	}
+
+	/**
+	 * Families are linked not only as families of parents or of children, but also in the
+	 * ordinances of the Latter-day Saints.
+	 */
+	@Test
+	void ordinanceDoesNotComeBackWithoutItsFamily() {
+		RecordChange change = new RecordChange("Person", "person",
+				Map.of("gramps_id", "I0001", "lds_ord_list", List.of(Map.of("_class", "LdsOrd", "famc", "family"))),
+				Map.of("gramps_id", "I0001", "lds_ord_list", List.of()));
+		RecordChange deletion = new RecordChange("Family", "family", Map.of("gramps_id", "F0001"), null);
+		given(this.history.edit(7)).willReturn(Optional.of(edit(7, 1, List.of(change))));
+		given(this.history.edits("Family", "family", 1, 1))
+			.willReturn(new GrampsHistory.Page(1, List.of(edit(9, 1, List.of(deletion)))));
+
+		assertThatIllegalStateException().isThrownBy(() -> this.treeHistory.undo(7))
+			.withMessageContaining("F0001 in edit 9");
+		verify(this.history, never()).undo(anyInt());
 	}
 
 	private static Edit edit(int number, int size, List<RecordChange> records) {

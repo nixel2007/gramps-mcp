@@ -122,6 +122,26 @@ class TreeHistoryTests {
 		verify(this.history, never()).undo(anyInt());
 	}
 
+	@Test
+	void familyAndPlaceOfOrdinanceAreNamed() {
+		RecordChange change = new RecordChange("Person", "person", ordinance("family1", "place"),
+				ordinance("family2", "place"));
+		given(this.history.edits(1, 10)).willReturn(new GrampsHistory.Page(1, List.of(edit(7, 1, null))));
+		given(this.history.edit(7)).willReturn(Optional.of(edit(7, 1, List.of(change))));
+		given(this.reader.labels(RecordType.FAMILY, Set.of("family1", "family2")))
+			.willReturn(Map.of("family1", "F0001 Lewis", "family2", "F0002 Lewis"));
+		given(this.reader.labels(RecordType.PLACE, Set.of("place"))).willReturn(Map.of("place", "P0001 Village"));
+
+		assertThat(this.treeHistory.read(null, 1).edits().getFirst().records().getFirst().changes())
+			.containsExactly(new ChangeView.Change("ordinances", "Logan, P0001 Village, F0001 Lewis",
+					"Logan, P0001 Village, F0002 Lewis"));
+	}
+
+	private static Map<String, Object> ordinance(String family, String place) {
+		return Map.of("gramps_id", "I0001", "lds_ord_list",
+				List.of(Map.of("_class", "LdsOrd", "temple", "Logan", "famc", family, "place", place)));
+	}
+
 	private static Edit edit(int number, int size, List<RecordChange> records) {
 		return new Edit(number, Instant.EPOCH, "tester", "Import", size, records);
 	}

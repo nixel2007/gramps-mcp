@@ -1,6 +1,5 @@
 package io.github.nixel2007.gramps.api;
 
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -99,7 +98,8 @@ public class GrampsTree {
 	 * @return everybody in the tree, with names, dates and families of the parents only
 	 */
 	public List<Gramps.Entry> people() {
-		List<Gramps.Entry> people = new ArrayList<>();
+		// Somebody added meanwhile may move a person to the next page, who is then read twice
+		Map<String, Gramps.Entry> people = new LinkedHashMap<>();
 		int total;
 		int page = 1;
 		do {
@@ -107,10 +107,10 @@ public class GrampsTree {
 			ResponseEntity<List<Gramps.Entry>> answer = this.account
 				.ask((authorization) -> this.api.people(authorization, current, PEOPLE_AT_ONCE));
 			total = total(answer);
-			people.addAll(answer.getBody());
+			answer.getBody().forEach((person) -> people.putIfAbsent(person.handle(), person));
 		}
 		while ((page - 1) * PEOPLE_AT_ONCE < total);
-		return people;
+		return List.copyOf(people.values());
 	}
 
 	/**

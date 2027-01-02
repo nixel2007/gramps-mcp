@@ -32,9 +32,15 @@ public class RecordTexts {
 	private static final Map<String, RecordType> LINKS = RecordLinks.FIELDS;
 
 	/**
+	 * Ordinances of the Latter-day Saints, which have a family and a place.
+	 */
+	private static final String ORDINANCES = "lds_ord_list";
+
+	/**
 	 * The same words that the other tools use. A field without one keeps its own name.
 	 */
 	private static final Map<String, String> FIELDS = Map.ofEntries(Map.entry("primary_name", "name"),
+			Map.entry(ORDINANCES, "ordinances"),
 			Map.entry("alternate_names", "otherNames"), Map.entry("gender", "sex"),
 			Map.entry("father_handle", "father"), Map.entry("mother_handle", "mother"),
 			Map.entry("child_ref_list", "children"), Map.entry("person_ref_list", "associations"),
@@ -229,14 +235,19 @@ public class RecordTexts {
 				case "PlaceName" -> text(part.get("value"));
 				case "Attribute", "SrcAttribute" -> text(part.get("type")) + ": " + text(part.get("value"));
 				case "Url" -> joined(" ", text(part.get("path")), text(part.get("desc")));
-				default -> joined(", ",
-						part.entrySet()
-							.stream()
-							.filter((field) -> !TECHNICAL.contains(field.getKey())
-									&& !LINKS.containsKey(field.getKey()))
-							.map((field) -> text(field.getValue()))
-							.toArray(String[]::new));
+				case "LdsOrd" ->
+					joined(", ", details(part), recordOf(part.get("place")), recordOf(part.get("famc")));
+				default -> details(part);
 			};
+		}
+
+		private String details(Map<?, ?> part) {
+			return joined(", ",
+					part.entrySet()
+						.stream()
+						.filter((field) -> !TECHNICAL.contains(field.getKey()) && !LINKS.containsKey(field.getKey()))
+						.map((field) -> text(field.getValue()))
+						.toArray(String[]::new));
 		}
 
 		private String surnames(Map<?, ?> name) {
@@ -271,6 +282,10 @@ public class RecordTexts {
 			if (type != null) {
 				linked.add(type, change.before().get(field));
 				linked.add(type, change.after().get(field));
+			}
+			else if (ORDINANCES.equals(field)) {
+				linked.addAll(change.before().get(field));
+				linked.addAll(change.after().get(field));
 			}
 		}
 	}

@@ -129,6 +129,7 @@ public class TreeHistory {
 		this.edits.requireEditor();
 		requireNotUsed(edit);
 		requireLinkedRecords(edit);
+		requireFreeIds(edit);
 		RecordChange change = edit.records().getFirst();
 		if (edit.records().size() == 1 && isReadable(change)) {
 			return this.editor.changeBy(change.type(), change.grampsId(), Action.UNDONE, () -> undo(edit));
@@ -228,6 +229,28 @@ public class TreeHistory {
 		if (!missing.isEmpty()) {
 			throw new IllegalStateException("Nothing is undone, because edit " + edit.number()
 					+ " had links to records that are not in the tree any more: " + whatHappened(missing));
+		}
+	}
+
+	/**
+	 * Gramps gives the ID of a deleted record to a new one and does not mind two records with
+	 * the same ID, but the tools could not tell them apart.
+	 */
+	private void requireFreeIds(Edit edit) {
+		Set<String> own = edit.records().stream().map(RecordChange::handle).collect(Collectors.toSet());
+		List<String> taken = edit.records()
+			.stream()
+			.filter((change) -> change.type() != null && change.before().get("gramps_id") instanceof String id
+					&& !id.equals(change.after().get("gramps_id")))
+			.flatMap((change) -> this.reader.withId(change.type(), change.before().get("gramps_id").toString())
+				.stream())
+			.filter((holder) -> !own.contains(holder.handle()))
+			.map(Known::record)
+			.limit(MAX_NAMED)
+			.toList();
+		if (!taken.isEmpty()) {
+			throw new IllegalStateException("Nothing is undone, because IDs of records that would come back belong to "
+					+ "others now: " + String.join(", ", taken) + ". Give those another ID in Gramps Web first.");
 		}
 	}
 

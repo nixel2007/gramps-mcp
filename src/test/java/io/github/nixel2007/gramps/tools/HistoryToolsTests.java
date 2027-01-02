@@ -305,6 +305,24 @@ class HistoryToolsTests extends LiveToolsTest {
 		return client.mutate().defaultHeaders((headers) -> headers.setBearerAuth(tokens.get("access_token"))).build();
 	}
 
+	/**
+	 * Gramps does not mind two records with the same ID, but then the tools cannot tell them
+	 * apart.
+	 */
+	@Test
+	void recordDoesNotComeBackIfItsIdIsTaken() throws Exception {
+		String note = create("add_note", "{\"text\": \"Старая\", \"attachTo\": [\"" + person("Егор", "Пробный") + "\"]}");
+		change("delete_records", "{\"records\": [\"" + note + "\"], \"evenIfUsed\": true}");
+		int deletion = change("get_history", "{}").read("$.edits[0].number");
+		saved(HttpMethod.POST, "/notes/", Map.of("_class", "Note", "gramps_id", id(note), "text", text("Новая")));
+
+		assertThat(error("undo_edit", "{\"edit\": " + deletion + "}")).contains("Nothing is undone")
+			.contains(id(note) + " Новая");
+
+		change("delete_records", "{\"records\": [\"" + id(note) + "\"]}");
+		assertThat(undo(deletion).<List<String>>read("$.restored")).containsExactly(note);
+	}
+
 	@Test
 	void laterDeletionIsNamed() throws Exception {
 		String person = person("Егор", "Пробный");

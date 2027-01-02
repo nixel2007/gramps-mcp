@@ -41,7 +41,7 @@ public abstract class ServerTest {
 	 * Stands in for the web where agents publish their documents.
 	 */
 	@MockitoBean
-	private ClientIdMetadataDocumentResolver documents;
+	protected ClientIdMetadataDocumentResolver documents;
 
 	protected final RequestPostProcessor person = browser();
 

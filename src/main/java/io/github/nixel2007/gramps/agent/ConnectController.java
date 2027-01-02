@@ -47,7 +47,7 @@ class ConnectController {
 		if (authorization == null || !authorization.getPrincipalName().equals(principal.getName())) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "There is no such request");
 		}
-		RegisteredClient agent = this.agents.findById(authorization.getRegisteredClientId());
+		RegisteredClient agent = this.agents.findByClientId(authorization.getRegisteredClientId());
 		if (agent == null) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The agent is no longer available");
 		}

@@ -7,27 +7,18 @@ import java.util.stream.Stream;
 
 import com.jayway.jsonpath.DocumentContext;
 import com.jayway.jsonpath.JsonPath;
-import io.github.nixel2007.gramps.ServerTest;
+import io.github.nixel2007.gramps.LiveTest;
 import org.junit.jupiter.api.BeforeEach;
-
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Edits go to a real Gramps Web, because only it knows which records it accepts. Every
- * test makes its own records: see "Development" in the README. JUnit does not inherit
- * conditions, so each test class needs its own {@code EnabledIfEnvironmentVariable}.
+ * test makes its own records, because all of them share one tree.
  */
-abstract class LiveToolsTest extends ServerTest {
+abstract class LiveToolsTest extends LiveTest {
 
 	protected String token;
-
-	@DynamicPropertySource
-	static void liveGramps(DynamicPropertyRegistry registry) {
-		registry.add("app.gramps-url", () -> System.getenv("TEST_GRAMPS_URL"));
-	}
 
 	@BeforeEach
 	void connect() throws Exception {

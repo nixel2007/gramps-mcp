@@ -20,11 +20,7 @@ jobs:
           distribution: temurin
           java-version: 25
       - uses: gradle/actions/setup-gradle@v6
-      - name: Start a real Gramps Web with the example tree
-        run: ./scripts/start-test-gramps.sh
       - run: ./gradlew build
-        env:
-          TEST_GRAMPS_URL: http://localhost:5555
 
   # Every branch builds the image and starts it, and only main publishes it
   image:

@@ -6,7 +6,6 @@ import java.util.Map;
 import com.jayway.jsonpath.DocumentContext;
 import io.github.nixel2007.gramps.FakeGramps;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -18,7 +17,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@EnabledIfEnvironmentVariable(named = "TEST_GRAMPS_URL", matches = ".+")
 class EditToolsTests extends LiveToolsTest {
 
 	@Test
@@ -97,15 +95,8 @@ class EditToolsTests extends LiveToolsTest {
 	 * @return everything that Gramps Web holds, also what the tools do not show
 	 */
 	private static Map<String, Object> storedPerson(String id) {
-		RestClient gramps = RestClient.create(System.getenv("TEST_GRAMPS_URL") + "/api");
-		Map<?, ?> tokens = gramps.post()
-			.uri("/token/")
-			.body(Map.of("username", FakeGramps.USERNAME, "password", FakeGramps.PASSWORD))
-			.retrieve()
-			.body(Map.class);
-		Map<String, Object> person = gramps.get()
+		Map<String, Object> person = gramps().get()
 			.uri("/people/?gramps_id={id}", id)
-			.headers((headers) -> headers.setBearerAuth((String) tokens.get("access_token")))
 			.retrieve()
 			.body(new ParameterizedTypeReference<List<Map<String, Object>>>() {
 			})

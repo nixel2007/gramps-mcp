@@ -8,30 +8,19 @@ import java.util.stream.IntStream;
 
 import com.jayway.jsonpath.DocumentContext;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
-
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Reads every record of a real Gramps Web with the example tree. Runs only if there is
- * one: see "Development" in the README.
+ * Reads every record of a real Gramps Web with the example tree.
  */
-@EnabledIfEnvironmentVariable(named = "TEST_GRAMPS_URL", matches = ".+")
-class LiveGrampsTests extends ServerTest {
+class LiveGrampsTests extends LiveTest {
 
 	/**
 	 * The highest numbers of IDs in the example tree.
 	 */
 	private static final Map<String, Integer> LAST = Map.of("I", 2156, "F", 761, "E", 3431, "P", 1295, "S", 3, "C",
 			2853, "R", 2, "N", 18, "O", 10);
-
-	@DynamicPropertySource
-	static void liveGramps(DynamicPropertyRegistry registry) {
-		registry.add("app.gramps-url", () -> System.getenv("TEST_GRAMPS_URL"));
-	}
 
 	@Test
 	void everyRecordCanBeRead() throws Exception {

@@ -83,7 +83,10 @@ public class RecordTexts {
 
 	private final GrampsTree tree;
 
-	private final Map<String, Map<String, String>> kinds = new ConcurrentHashMap<>();
+	/**
+	 * Names of kinds by their numbers, for each list of Gramps Web.
+	 */
+	private final Map<String, Map<String, String>> kindNames = new ConcurrentHashMap<>();
 
 	RecordTexts(TreeReader reader, GrampsTree tree) {
 		this.reader = reader;
@@ -263,7 +266,7 @@ public class RecordTexts {
 			if (StringUtils.hasText(own) || list == null) {
 				return own;
 			}
-			return RecordTexts.this.kinds.computeIfAbsent(list, RecordTexts.this.tree::kinds)
+			return RecordTexts.this.kindNames.computeIfAbsent(list, RecordTexts.this.tree::kinds)
 				.get(text(type.get("value")));
 		}
 

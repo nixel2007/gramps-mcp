@@ -14,4 +14,9 @@ class ApiConfiguration {
 		return new GrampsTree(grampsHttp.createClient(GrampsApi.class), account);
 	}
 
+	@Bean
+	GrampsEdits grampsEdits(HttpServiceProxyFactory grampsHttp, CurrentAccount account) {
+		return new GrampsEdits(grampsHttp.createClient(GrampsEditApi.class), account);
+	}
+
 }

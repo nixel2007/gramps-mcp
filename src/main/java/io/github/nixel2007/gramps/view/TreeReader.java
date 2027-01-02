@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 import io.github.nixel2007.gramps.api.Gramps;
@@ -18,6 +19,7 @@ import io.github.nixel2007.gramps.view.PersonView.ParentsView;
 import io.github.nixel2007.gramps.view.PersonView.Relative;
 import io.github.nixel2007.gramps.view.PersonView.SpouseView;
 import io.github.nixel2007.gramps.view.RecordView.ParticipantView;
+import io.github.nixel2007.gramps.view.RecordView.WithinView;
 import io.github.nixel2007.gramps.view.SearchView.FoundView;
 
 import org.springframework.stereotype.Component;
@@ -88,14 +90,54 @@ public class TreeReader {
 				(source != null) ? Names.withId(source.grampsId(), source.title()) : null,
 				Names.textOrNull(entry.page()), confidence(entry), coordinates(entry), entry.mime(),
 				(entry.text() != null) ? entry.text().string() : null,
+				Names.orNull(profile.directParentPlaces()
+					.stream()
+					.map((parent) -> new WithinView(Names.withId(parent.place().grampsId(), parent.place().name()),
+							Names.textOrNull(parent.dateStr())))
+					.toList()),
 				Names.orNull(profile.parentPlaces()
 					.stream()
 					.map((place) -> Names.withId(place.grampsId(), place.name()))
 					.toList()),
-				participants(profile), sources(entry.citationList(), citations(entry)), notes(entry), media(entry),
+				repositories(entry), participants(profile), sources(entry.citationList(), citations(entry)), notes(entry), media(entry),
 				attributes(entry), links(entry),
 				Names.orNull(users.stream().skip((usedInPage - 1L) * USERS_ON_PAGE).limit(USERS_ON_PAGE).toList()),
 				(users.size() > USERS_ON_PAGE) ? users.size() : null);
+	}
+
+	/**
+	 * Finds a record and checks its name without reading everything around it.
+	 * @param type null if the ID tells it
+	 */
+	public Known find(String text, RecordType type) {
+		RecordId id = (type != null) ? RecordId.parse(text, type) : RecordId.parse(text);
+		Gramps.Entry entry = this.tree.readBriefly(id);
+		Gramps.Profile profile = entry.profile();
+		String name = switch (id.type()) {
+			case PERSON -> Names.person(profile);
+			case FAMILY -> Names.family(profile);
+			default -> Names.record(entry);
+		};
+		id.requireName(name, (id.type() == RecordType.PERSON) ? profile.alternateNamesDisplay()
+				: Stream.ofNullable(entry.type()).toList());
+		return new Known(id.type(), entry.grampsId(), entry.handle(), Names.withId(entry.grampsId(), name));
+	}
+
+	/**
+	 * @return the same as the tools show for the record
+	 */
+	public Object view(RecordType type, String id) {
+		return switch (type) {
+			case PERSON -> person(id);
+			case FAMILY -> family(id);
+			default -> record(id, type, 1);
+		};
+	}
+
+	/**
+	 * @param record the ID with the name
+	 */
+	public record Known(RecordType type, String id, String handle, String record) {
 	}
 
 	public SearchView search(String query, RecordType type, int page) {
@@ -196,6 +238,13 @@ public class TreeReader {
 			.media()
 			.stream()
 			.map((file) -> Names.withId(file.grampsId(), Names.record(file)))
+			.toList());
+	}
+
+	private static List<String> repositories(Gramps.Entry source) {
+		List<Gramps.Repository> records = source.extended().repositories();
+		return Names.orNull(IntStream.range(0, records.size())
+			.mapToObj((i) -> Names.keptIn(records.get(i), source.reporefList().get(i)))
 			.toList());
 	}
 

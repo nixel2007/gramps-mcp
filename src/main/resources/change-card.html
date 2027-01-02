@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Change</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --text: var(--color-text-primary, light-dark(#1f1e1d, #f5f4ef));
+    --muted: var(--color-text-secondary, light-dark(#6b6a65, #a6a39a));
+    --line: var(--color-border-tertiary, light-dark(#e4e2da, #3e3d3a));
+    --gone: light-dark(#a3321f, #f0a392);
+    --come: light-dark(#1f6b3a, #8fd3a5);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: transparent; color: var(--text); font: 14px/1.45 var(--font-sans, system-ui, sans-serif); }
+  main { padding: 12px 14px; }
+  header { display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: baseline; }
+  h1 { margin: 0; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+  .id, .action { color: var(--muted); font-size: 12px; }
+  button { margin-left: auto; padding: 4px 0; border: 0; background: none; color: var(--muted); font: inherit; font-size: 12px; text-decoration: underline; cursor: pointer; }
+  dl { margin: 8px 0 0; }
+  dl > div { padding: 6px 0; border-top: 1px solid var(--line); }
+  dt { color: var(--muted); font-size: 12px; }
+  dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .gone { color: var(--gone); text-decoration: line-through; text-decoration-thickness: 1px; }
+  .come { color: var(--come); }
+  p { margin: 8px 0 0; overflow-wrap: anywhere; }
+  .warning { color: var(--gone); }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main hidden>
+  <header>
+    <h1></h1><span class="id"></span><span class="action"></span>
+    <button type="button" hidden></button>
+  </header>
+  <dl></dl>
+  <div id="more"></div>
+</main>
+<script>
+(() => {
+  "use strict";
+
+  // Fields without a translation are shown as they are
+  const TEXTS = {
+    en: {
+      CREATED: "created", CHANGED: "changed", UNCHANGED: "nothing has changed", open: "Open in Gramps",
+      also: "Linked from: ", person: "name", family: "family", record: "name", otherNames: "other names",
+      partOf: "part of", usedIn: "used in"
+    },
+    ru: {
+      CREATED: "создано", CHANGED: "изменено", UNCHANGED: "ничего не изменилось", open: "Открыть в Gramps",
+      also: "Добавлено к: ", person: "имя", family: "семья", record: "название", sex: "пол",
+      otherNames: "другие имена", events: "события", parents: "родители", families: "семьи", sources: "источники",
+      notes: "заметки", media: "файлы", attributes: "атрибуты", links: "ссылки", relationship: "отношения",
+      father: "отец", mother: "мать", children: "дети", kind: "вид", date: "дата", place: "место",
+      description: "описание", author: "автор", publication: "публикация", source: "источник", page: "страница",
+      confidence: "достоверность", coordinates: "координаты", file: "файл", text: "текст", within: "входит в",
+      partOf: "в составе", repositories: "хранилища", participants: "участники"
+    }
+  };
+
+  const main = document.querySelector("main");
+  const open = document.querySelector("button");
+  let texts = TEXTS.en;
+  let change = null;
+  let nextId = 1;
+  const waiting = new Map();
+
+  const post = (message) => window.parent.postMessage({ jsonrpc: "2.0", ...message }, "*");
+  const notify = (method, params) => post({ method, params });
+  const request = (method, params) => new Promise((resolve, reject) => {
+    waiting.set(nextId, { resolve, reject });
+    post({ id: nextId++, method, params });
+  });
+
+  function element(tag, text, style) {
+    const created = document.createElement(tag);
+    created.textContent = text;
+    if (style) created.className = style;
+    return created;
+  }
+
+  function render() {
+    if (!change) return;
+    const [, id, name] = /^(\S+)\s*([^]*)$/.exec(change.record);
+    main.querySelector("h1").textContent = name || id;
+    main.querySelector(".id").textContent = name ? id : "";
+    main.querySelector(".action").textContent = texts[change.action] || "";
+    open.textContent = texts.open;
+    open.hidden = !change.link;
+
+    const list = main.querySelector("dl");
+    list.replaceChildren();
+    let row = null;
+    let field = null;
+    for (const one of change.changes || []) {
+      if (one.field !== field) {
+        field = one.field;
+        row = element("div", "");
+        row.append(element("dt", texts[field] || field));
+        list.append(row);
+      }
+      if (one.before !== undefined) row.append(element("dd", one.before, "gone"));
+      if (one.after !== undefined) row.append(element("dd", one.after, change.action === "CREATED" ? "" : "come"));
+    }
+
+    const more = document.getElementById("more");
+    more.replaceChildren();
+    if (change.alsoChanged) more.append(element("p", texts.also + change.alsoChanged.join(", ")));
+    for (const warning of change.warnings || []) more.append(element("p", warning, "warning"));
+    main.hidden = false;
+  }
+
+  function useContext(context) {
+    if (!context) return;
+    if (context.theme) document.documentElement.style.colorScheme = context.theme;
+    for (const [name, value] of Object.entries((context.styles && context.styles.variables) || {})) {
+      if (name.startsWith("--") && value) document.documentElement.style.setProperty(name, value);
+    }
+    if (context.locale) {
+      const language = context.locale.toLowerCase().split("-")[0];
+      texts = TEXTS[language] || TEXTS.en;
+      document.documentElement.lang = TEXTS[language] ? language : "en";
+    }
+    render();
+  }
+
+  window.addEventListener("message", (event) => {
+    if (event.source !== window.parent || !event.data || event.data.jsonrpc !== "2.0") return;
+    const message = event.data;
+    if (message.method === undefined) {
+      const answer = waiting.get(message.id);
+      waiting.delete(message.id);
+      if (answer) message.error ? answer.reject(new Error(message.error.message)) : answer.resolve(message.result);
+    }
+    else if (message.method === "ui/notifications/tool-result") {
+      // A failed call has no record, and the client shows the error itself
+      const result = message.params && message.params.structuredContent;
+      change = result && result.record ? result : null;
+      render();
+    }
+    else if (message.method === "ui/notifications/host-context-changed") {
+      useContext(message.params);
+    }
+    else if (message.id !== undefined) {
+      post({ id: message.id, result: {} });
+    }
+  });
+
+  open.addEventListener("click", () => request("ui/open-link", { url: change.link }).catch(() => {}));
+
+  new ResizeObserver(() => notify("ui/notifications/size-changed", {
+    width: Math.ceil(document.documentElement.getBoundingClientRect().width),
+    height: Math.ceil(document.documentElement.getBoundingClientRect().height)
+  })).observe(document.documentElement);
+
+  request("ui/initialize", {
+    appInfo: { name: "gramps-change-card", version: "1" },
+    appCapabilities: {},
+    protocolVersion: "2026-01-26"
+  }).then((result) => {
+    useContext(result && result.hostContext);
+    notify("ui/notifications/initialized", {});
+  }).catch(() => {});
+})();
+</script>
+</body>
+</html>

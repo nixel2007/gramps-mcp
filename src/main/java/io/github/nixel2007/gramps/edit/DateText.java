@@ -1,0 +1,135 @@
+package io.github.nixel2007.gramps.edit;
+
+import java.time.DateTimeException;
+import java.time.YearMonth;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+import io.github.nixel2007.gramps.api.Draft;
+
+/**
+ * Dates in the same words in which Gramps Web shows them.
+ */
+public final class DateText {
+
+	/**
+	 * Goes after the word "date" in the descriptions of the tools.
+	 */
+	public static final String FORMAT = "as the tools show it: 1769-03-18, 1769-03, 1769, about 1733, before 1800, "
+			+ "after 1800, between 1782 and 1816, from 1782 to 1790, from 1782, to 1790. Put estimated or calculated "
+			+ "in front and (Julian) at the end if needed: estimated about 1733 (Julian)";
+
+	private static final Pattern DATE = Pattern.compile("(?:(?<quality>estimated|calculated) )?"
+			+ "(?:(?<modifier>about|before|after) (?<one>[\\d-]+)|between (?<earliest>[\\d-]+) and (?<latest>[\\d-]+)"
+			+ "|from (?<start>[\\d-]+) to (?<end>[\\d-]+)|from (?<from>[\\d-]+)|to (?<to>[\\d-]+)|(?<plain>[\\d-]+))"
+			+ "(?<julian> \\(Julian\\))?", Pattern.CASE_INSENSITIVE);
+
+	private static final Pattern DAY = Pattern.compile("(\\d{1,4})(?:-(\\d{2})(?:-(\\d{2}))?)?");
+
+	private static final Map<String, Integer> QUALITIES = Map.of("estimated", 1, "calculated", 2);
+
+	private static final Map<String, Integer> MODIFIERS = Map.of("before", 1, "after", 2, "about", 3);
+
+	private static final int RANGE = 4;
+
+	private static final int SPAN = 5;
+
+	private static final int FROM = 7;
+
+	private static final int TO = 8;
+
+	private DateText() {
+	}
+
+	/**
+	 * @param text an empty one means that there is no date
+	 */
+	public static Draft.Date parse(String text) {
+		if (text.isBlank()) {
+			return date(0, 0, false, List.of(0, 0, 0, false));
+		}
+		String line = text.strip().replaceAll("\\s+", " ");
+		Matcher found = DATE.matcher(line);
+		if (!found.matches()) {
+			throw notUnderstood(text);
+		}
+		boolean julian = found.group("julian") != null;
+		int quality = value(QUALITIES, found.group("quality"));
+		List<Object> days = new ArrayList<>();
+		for (String group : List.of("one", "earliest", "latest", "start", "end", "from", "to", "plain")) {
+			if (found.group(group) != null) {
+				days.addAll(day(found.group(group), julian, text));
+			}
+		}
+		return date(modifier(found), quality, julian, days);
+	}
+
+	private static int modifier(Matcher found) {
+		if (found.group("earliest") != null) {
+			return RANGE;
+		}
+		if (found.group("start") != null) {
+			return SPAN;
+		}
+		if (found.group("from") != null) {
+			return FROM;
+		}
+		return (found.group("to") != null) ? TO : value(MODIFIERS, found.group("modifier"));
+	}
+
+	private static int value(Map<String, Integer> values, String word) {
+		return (word != null) ? values.get(word.toLowerCase(java.util.Locale.ROOT)) : 0;
+	}
+
+	/**
+	 * @return the day, the month, the year and whether the year is a double one
+	 */
+	private static List<Object> day(String text, boolean julian, String all) {
+		Matcher found = DAY.matcher(text);
+		if (!found.matches()) {
+			throw notUnderstood(all);
+		}
+		int year = Integer.parseInt(found.group(1));
+		int month = (found.group(2) != null) ? Integer.parseInt(found.group(2)) : 0;
+		int day = (found.group(3) != null) ? Integer.parseInt(found.group(3)) : 0;
+		boolean exists = year > 0 && (found.group(2) == null || isMonth(month))
+				&& (found.group(3) == null || (day > 0 && day <= length(year, month, julian)));
+		if (!exists) {
+			throw notUnderstood(all);
+		}
+		return List.of(day, month, year, false);
+	}
+
+	private static boolean isMonth(int month) {
+		return month >= 1 && month <= 12;
+	}
+
+	private static int length(int year, int month, boolean julian) {
+		try {
+			// In the Julian calendar every fourth year is a leap one, like 2000 here
+			return YearMonth.of(julian ? 2000 + year % 4 : year, month).lengthOfMonth();
+		}
+		catch (DateTimeException ex) {
+			return 0;
+		}
+	}
+
+	private static Draft.Date date(int modifier, int quality, boolean julian, List<Object> days) {
+		Draft.Date date = new Draft.Date();
+		date.kind = "Date";
+		date.modifier = modifier;
+		date.quality = quality;
+		date.calendar = julian ? 1 : 0;
+		date.dateval = days;
+		date.text = "";
+		return date;
+	}
+
+	private static IllegalArgumentException notUnderstood(String text) {
+		return new IllegalArgumentException("There is no such date: " + text + ". Write it " + FORMAT + ".");
+	}
+
+}

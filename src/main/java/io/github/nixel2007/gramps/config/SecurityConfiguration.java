@@ -51,6 +51,8 @@ class SecurityConfiguration {
 
 	private static final String CONNECT = "/connect";
 
+	private static final String UPLOAD = "/upload/*";
+
 	@Bean
 	SessionRegistry sessionRegistry() {
 		return new SessionRegistryImpl();
@@ -122,6 +124,10 @@ class SecurityConfiguration {
 			});
 	}
 
+	/**
+	 * Agents send a token in a header and have no cookies, so no other site can make a
+	 * request on their behalf.
+	 */
 	@Bean
 	@Order(2)
 	SecurityFilterChain mcpServer(HttpSecurity http, JwtDecoder jwtDecoder, AppProperties properties,
@@ -142,6 +148,9 @@ class SecurityConfiguration {
 			.build();
 	}
 
+	/**
+	 * Uploads need no protection from other sites: whoever knows the address may use it.
+	 */
 	@Bean
 	@Order(3)
 	SecurityFilterChain pages(HttpSecurity http, GrampsAccounts accounts, BrowserSessions browsers) {
@@ -158,10 +167,11 @@ class SecurityConfiguration {
 				// Otherwise a refusal turns into a sign-in
 				.dispatcherTypeMatchers(DispatcherType.ERROR)
 				.permitAll()
-				.requestMatchers("/actuator/health", "/icon.svg", PagesConfiguration.LOGIN)
+				.requestMatchers("/actuator/health", "/icon.svg", PagesConfiguration.LOGIN, UPLOAD)
 				.permitAll()
 				.anyRequest()
 				.authenticated())
+			.csrf((csrf) -> csrf.ignoringRequestMatchers(UPLOAD))
 			.sessionManagement(browsers::watch)
 			.headers((headers) -> headers.referrerPolicy((referrer) -> referrer.policy(ReferrerPolicy.NO_REFERRER)))
 			.build();

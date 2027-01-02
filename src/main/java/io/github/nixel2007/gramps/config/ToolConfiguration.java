@@ -46,15 +46,33 @@ class ToolConfiguration {
 	 * one would be lost silently, and takes a blank text for a required one.
 	 */
 	private static Tool withStrictInput(Tool tool) {
-		Map<String, Object> schema = new LinkedHashMap<>(tool.inputSchema());
-		schema.put("additionalProperties", false);
-		if (schema.get("required") instanceof List<?> required && schema.get("properties") instanceof Map<?, ?> all) {
-			Map<Object, Object> properties = new LinkedHashMap<>(all);
-			required.forEach((name) -> properties.computeIfPresent(name, (key, property) -> notBlank(property)));
-			schema.put("properties", properties);
-		}
+		Map<String, Object> schema = new LinkedHashMap<>();
+		strict(tool.inputSchema()).forEach((key, value) -> schema.put(key.toString(), value));
 		return new Tool(tool.name(), tool.title(), tool.description(), schema, tool.outputSchema(), tool.annotations(),
 				tool.meta(), tool.icons());
+	}
+
+	/**
+	 * Goes through objects inside objects and lists too.
+	 */
+	private static Map<Object, Object> strict(Map<?, ?> schema) {
+		Map<Object, Object> strict = new LinkedHashMap<>(schema);
+		if (schema.get("items") instanceof Map<?, ?> items) {
+			strict.put("items", strict(items));
+		}
+		if (!(schema.get("type") instanceof String type && type.equals("object"))) {
+			return strict;
+		}
+		strict.put("additionalProperties", false);
+		if (schema.get("properties") instanceof Map<?, ?> all) {
+			Map<Object, Object> properties = new LinkedHashMap<>(all);
+			properties.replaceAll((name, property) -> (property instanceof Map<?, ?> nested) ? strict(nested) : property);
+			if (schema.get("required") instanceof List<?> required) {
+				required.forEach((name) -> properties.computeIfPresent(name, (key, property) -> notBlank(property)));
+			}
+			strict.put("properties", properties);
+		}
+		return strict;
 	}
 
 	private static Object notBlank(Object property) {

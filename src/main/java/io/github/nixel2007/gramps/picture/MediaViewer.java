@@ -67,7 +67,7 @@ public class MediaViewer {
 		try {
 			Path file = Files.createTempFile(this.folder, "media", null);
 			try {
-				MediaType type = this.files.download(record.handle(), file);
+				MediaType type = this.files.download(record.handle(), file).type();
 				return MediaType.APPLICATION_PDF.equalsTypeAndSubtype(type)
 						? shown(record, PdfFile.read(file, view, (page != null) ? page : 1), view)
 						: image(record, type, file, view, page);

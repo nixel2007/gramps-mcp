@@ -1,4 +1,4 @@
-package io.github.nixel2007.gramps.upload;
+package io.github.nixel2007.gramps.transfer;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -10,7 +10,7 @@ import java.util.Set;
 
 import io.github.nixel2007.gramps.edit.ChangeView;
 import io.github.nixel2007.gramps.edit.TreeEditor;
-import io.github.nixel2007.gramps.upload.UploadLinks.UnknownUploadLinkException;
+import io.github.nixel2007.gramps.transfer.SingleUseLinks.UnknownLinkException;
 
 import org.springframework.boot.system.ApplicationTemp;
 import org.springframework.core.io.FileSystemResource;
@@ -18,8 +18,6 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
-import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.core.context.SecurityContextImpl;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -60,13 +58,10 @@ class UploadController {
 			requireKnownType(type);
 			Path file = received(body);
 			try {
-				// The request itself is anonymous: the link tells whose it is
-				SecurityContextHolder.setContext(new SecurityContextImpl(link.owner()));
 				return this.editor.createMedia(type, new FileSystemResource(file), link.description(), link.date(),
 						link.owners());
 			}
 			finally {
-				SecurityContextHolder.clearContext();
 				delete(file);
 			}
 		});
@@ -122,7 +117,7 @@ class UploadController {
 	}
 
 	@ExceptionHandler
-	ProblemDetail unknownLink(UnknownUploadLinkException ex) {
+	ProblemDetail unknownLink(UnknownLinkException ex) {
 		return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
 	}
 

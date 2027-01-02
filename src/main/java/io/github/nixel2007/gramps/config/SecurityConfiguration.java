@@ -53,6 +53,8 @@ class SecurityConfiguration {
 
 	private static final String UPLOAD = "/upload/*";
 
+	private static final String DOWNLOAD = "/download/*";
+
 	@Bean
 	SessionRegistry sessionRegistry() {
 		return new SessionRegistryImpl();
@@ -126,16 +128,18 @@ class SecurityConfiguration {
 
 	/**
 	 * Agents send a token in a header and have no cookies, so no other site can make a
-	 * request on their behalf. For an upload they need no token either, because the address
-	 * itself is a secret.
+	 * request on their behalf. To send or take a file they need no token either, because the
+	 * address itself is a secret.
 	 */
 	@Bean
 	@Order(2)
 	SecurityFilterChain mcpServer(HttpSecurity http, JwtDecoder jwtDecoder, AppProperties properties,
 			AgentConnections connections) {
-		return http.securityMatcher("/mcp", "/mcp/**", "/.well-known/oauth-protected-resource/**", UPLOAD)
-			.authorizeHttpRequests(
-					(requests) -> requests.requestMatchers(UPLOAD).permitAll().anyRequest().authenticated())
+		return http.securityMatcher("/mcp", "/mcp/**", "/.well-known/oauth-protected-resource/**", UPLOAD, DOWNLOAD)
+			.authorizeHttpRequests((requests) -> requests.requestMatchers(UPLOAD, DOWNLOAD)
+				.permitAll()
+				.anyRequest()
+				.authenticated())
 			.with(mcpServerOAuth2(), (mcp) -> {
 				mcp.authorizationServer(properties.publicUrl());
 				mcp.protectedResourceMetadataCustomizer(

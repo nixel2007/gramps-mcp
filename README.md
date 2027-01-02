@@ -6,7 +6,7 @@ A remote [MCP](https://modelcontextprotocol.io) server for [Gramps Web](https://
 - **Records have names.** A record is always its Gramps ID together with its name, `I0044 Lewis Garner`, in answers and in arguments. If the name does not fit the ID, the call is refused.
 - **You see what has changed.** After an edit, clients that support [MCP Apps](https://modelcontextprotocol.io/extensions/apps/overview) show a card with the old and the new values, read from the tree itself. The card does not ask for confirmation.
 - **Every edit can be taken back.** The history tells who has changed what, and one edit, a deletion or a merge included, is undone by its number.
-- **Scans go past the model.** An agent asks for a link and sends the file there.
+- **Scans go past the model.** An agent asks for a link and sends the file there. It can look at a scan from the tree, in full or closer at a part of it.
 
 ## Tools
 
@@ -16,6 +16,7 @@ A remote [MCP](https://modelcontextprotocol.io) server for [Gramps Web](https://
 | `get_person` | A person with events, sources, relatives, notes and files |
 | `get_family` | A family with parents, children and events |
 | `get_record` | An event, a place, a source, a citation, a repository, a note or a media file, and what uses it |
+| `view_media` | Shows a scan, a photo or a page of a PDF. The file comes as it is, or only a part of it, or scaled down |
 | `create_person`, `edit_person` | A person, at once with events and parents |
 | `add_name`, `delete_name` | Other names of a person, such as the married one |
 | `create_family`, `edit_family`, `add_to_family`, `remove_from_family` | A family and who is in it |

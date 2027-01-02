@@ -212,6 +212,50 @@ class TreeHistoryTests {
 					"Logan, P0001 Village, F0002 Lewis"));
 	}
 
+	/**
+	 * Names, attributes and links to events have sources and notes of their own.
+	 */
+	@Test
+	void sourcesAndNotesOfPartsAreNamed() {
+		given(this.reader.labels(RecordType.CITATION, Set.of("old", "new")))
+			.willReturn(Map.of("old", "C0001 Census", "new", "C0002 Register"));
+		given(this.reader.labels(RecordType.NOTE, Set.of("note"))).willReturn(Map.of("note", "N0001 Witness"));
+		given(this.reader.labels(RecordType.EVENT, Set.of("event"))).willReturn(Map.of("event", "E0001 Birth"));
+
+		assertThat(changes(
+				Map.of("primary_name", name("old"), "event_ref_list", List.of(Map.of("ref", "event", "note_list", List.of()))),
+				Map.of("primary_name", name("new"), "event_ref_list",
+						List.of(Map.of("ref", "event", "note_list", List.of("note"))))))
+			.containsExactlyInAnyOrder(new ChangeView.Change("name: sources", "C0001 Census", "C0002 Register"),
+					new ChangeView.Change("events: notes", null, "N0001 Witness"));
+	}
+
+	private static Map<String, Object> name(String citation) {
+		return Map.of("_class", "Name", "first_name", "Lewis", "surname_list", List.of(), "citation_list",
+				List.of(citation));
+	}
+
+	/**
+	 * Otherwise the edit would seem to have changed nothing.
+	 */
+	@Test
+	void changeThatCannotBeShownIsMentioned() {
+		given(this.reader.labels(RecordType.MEDIA, Set.of("photo"))).willReturn(Map.of("photo", "O0001 Photo"));
+
+		assertThat(changes(Map.of("media_list", List.of(Map.of("ref", "photo", "rect", List.of(0, 0, 50, 50)))),
+				Map.of("media_list", List.of(Map.of("ref", "photo", "rect", List.of(0, 0, 90, 90))))))
+			.containsExactly(new ChangeView.Change("media", null, "details that are not shown here"));
+		assertThat(changes(Map.of("tag_list", List.of()), Map.of("tag_list", List.of("tag"))))
+			.containsExactly(new ChangeView.Change("tags", null, "details that are not shown here"));
+	}
+
+	private List<ChangeView.Change> changes(Map<String, Object> before, Map<String, Object> after) {
+		given(this.history.edits(1, 10)).willReturn(new GrampsHistory.Page(1, List.of(edit(7, 1, null))));
+		given(this.history.edit(7))
+			.willReturn(Optional.of(edit(7, 1, List.of(new RecordChange("Person", "person", before, after)))));
+		return this.treeHistory.read(null, 1).edits().getFirst().records().getFirst().changes();
+	}
+
 	private static Map<String, Object> ordinance(String family, String place) {
 		return Map.of("gramps_id", "I0001", "lds_ord_list",
 				List.of(Map.of("_class", "LdsOrd", "temple", "Logan", "famc", family, "place", place)));

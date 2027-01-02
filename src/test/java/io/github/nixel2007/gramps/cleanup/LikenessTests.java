@@ -40,7 +40,9 @@ class LikenessTests {
 			"99-01-12, -, 100, -, true", "between 95 and 99, -, 7, -, false", "99 (Julian), -, 99, -, true",
 			"12 May 1733, -, 1733, -, true", "12 May 1733, -, 12-01-01, -, false",
 			"'May 12, 1733', -, 1733, -, true", "1733 (Mar25), -, 25, -, false",
-			"May 12 1733, -, 1700, -, false", "May 12 1733, -, 1733, -, true" })
+			"May 12 1733, -, 1700, -, false", "May 12 1733, -, 1733, -, true",
+			"May 12, -, 12, -, false", "12 мая, -, 12, -, false", "12.05, -, 5, -, false", "about 99, -, 99, -, true",
+			"from 95 to 99, -, 97, -, true" })
 	void datesDecide(String birth, String death, String otherBirth, String otherDeath, boolean alike) {
 		assertThat(compare(person("Егор|Смирнов", birth, death), person("Егор|Смирнов", otherBirth, otherDeath)))
 			.isEqualTo(alike);

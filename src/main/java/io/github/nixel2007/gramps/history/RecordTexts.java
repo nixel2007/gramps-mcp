@@ -2,6 +2,7 @@ package io.github.nixel2007.gramps.history;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -32,15 +33,16 @@ public class RecordTexts {
 	private static final Map<String, RecordType> LINKS = RecordLinks.FIELDS;
 
 	/**
-	 * Ordinances of the Latter-day Saints, which have a family and a place.
+	 * What names, attributes, links and other parts of a record may have of their own.
 	 */
-	private static final String ORDINANCES = "lds_ord_list";
+	private static final Map<RecordType, String> OF_PARTS = new EnumMap<>(
+			Map.of(RecordType.CITATION, "sources", RecordType.NOTE, "notes"));
 
 	/**
 	 * The same words that the other tools use. A field without one keeps its own name.
 	 */
 	private static final Map<String, String> FIELDS = Map.ofEntries(Map.entry("primary_name", "name"),
-			Map.entry(ORDINANCES, "ordinances"),
+			Map.entry("lds_ord_list", "ordinances"), Map.entry("tag_list", "tags"),
 			Map.entry("alternate_names", "otherNames"), Map.entry("gender", "sex"),
 			Map.entry("father_handle", "father"), Map.entry("mother_handle", "mother"),
 			Map.entry("child_ref_list", "children"), Map.entry("person_ref_list", "associations"),
@@ -57,7 +59,12 @@ public class RecordTexts {
 	 * Gramps works these out itself.
 	 */
 	private static final Set<String> TECHNICAL = Set.of("_class", "handle", "change", "birth_ref_index",
-			"death_ref_index", "format", "checksum", "thumb", "tag_list");
+			"death_ref_index", "format", "checksum", "thumb");
+
+	/**
+	 * Gramps Web does not name tags by their handles.
+	 */
+	private static final String TAGS = "tag_list";
 
 	private static final Map<String, String> KINDS = Map.of("EventType", "event_types", "EventRoleType",
 			"event_role_types", "AttributeType", "attribute_types", "SrcAttributeType", "source_attribute_types",
@@ -141,11 +148,27 @@ public class RecordTexts {
 				return List.of();
 			}
 			return changedFields(change).stream()
-				.flatMap((field) -> Changes
-					.between(FIELDS.getOrDefault(field, field), lines(field, change.before().get(field)),
-							lines(field, change.after().get(field)))
-					.stream())
+				.flatMap((field) -> changes(field, change.before().get(field), change.after().get(field)).stream())
 				.toList();
+		}
+
+		private List<Change> changes(String field, Object before, Object after) {
+			String name = FIELDS.getOrDefault(field, field);
+			List<Change> changes = new ArrayList<>(Changes.between(name, lines(field, before), lines(field, after)));
+			RecordLinks old = new RecordLinks();
+			old.addAll(before);
+			RecordLinks current = new RecordLinks();
+			current.addAll(after);
+			OF_PARTS.forEach((type, kind) -> changes
+				.addAll(Changes.between(name + ": " + kind, labels(old, type), labels(current, type))));
+			if (changes.isEmpty() && !(isNothing(before) && isNothing(after))) {
+				changes.add(new Change(name, null, "details that are not shown here"));
+			}
+			return changes;
+		}
+
+		private List<String> labels(RecordLinks links, RecordType type) {
+			return links.handles().getOrDefault(type, Set.of()).stream().map(this::recordOf).toList();
 		}
 
 		private String name(RecordChange change) {
@@ -182,6 +205,9 @@ public class RecordTexts {
 		private String line(String field, Object value) {
 			if ("gender".equals(field)) {
 				return SEXES.get(((Number) value).intValue());
+			}
+			if (TAGS.equals(field)) {
+				return null;
 			}
 			if (LINKS.containsKey(field)) {
 				return link(value);
@@ -284,11 +310,17 @@ public class RecordTexts {
 				linked.add(type, change.before().get(field));
 				linked.add(type, change.after().get(field));
 			}
-			else if (ORDINANCES.equals(field)) {
-				linked.addAll(change.before().get(field));
-				linked.addAll(change.after().get(field));
-			}
+			linked.addAll(change.before().get(field));
+			linked.addAll(change.after().get(field));
 		}
+	}
+
+	/**
+	 * Old records may have no field at all where new ones have an empty list.
+	 */
+	private static boolean isNothing(Object value) {
+		return value == null || "".equals(value) || Boolean.FALSE.equals(value)
+				|| (value instanceof Collection<?> list && list.isEmpty());
 	}
 
 	private static List<String> changedFields(RecordChange change) {

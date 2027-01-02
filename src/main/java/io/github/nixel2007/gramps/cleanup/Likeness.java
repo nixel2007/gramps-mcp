@@ -232,11 +232,18 @@ record Likeness(int score, List<String> reasons) {
 	private record Years(int from, int to, boolean isExact) {
 
 		/**
-		 * A double year, 1721/2 or 1699/700, is the second one. One or two digits are a year
-		 * too, as in 99-01-12, unless they are a day, as in 12 May 1733.
+		 * A double year, 1721/2 or 1699/700, is the second one.
 		 */
-		private static final Pattern YEAR = Pattern
-			.compile("(?<![\\p{L}\\d/-])(\\d{3,4}|\\d{1,2}(?![.,/]| \\d| (?!and |to )\\p{L}))(/\\d{1,3})?(?!\\d)");
+		private static final String LONG_YEAR = "(?<![\\p{L}\\d/-])(?<long>\\d{3,4})(?<double>/\\d{1,3})?(?!\\d)";
+
+		/**
+		 * One or two digits may be a day as well, so they are a year only where Gramps itself
+		 * writes one: 99-01-12, about 99, between 95 and 99.
+		 */
+		private static final String SHORT_YEAR = "(?:^|(?<=\\b(?:before|after|about|between|and|from|to|estimated|calculated) ))"
+				+ "(?<short>\\d{1,2})(?=$|-\\d| \\(| and | to )";
+
+		private static final Pattern YEAR = Pattern.compile(LONG_YEAR + "|" + SHORT_YEAR);
 
 		private static final int EVER = 100_000;
 
@@ -245,7 +252,9 @@ record Likeness(int score, List<String> reasons) {
 		static Years of(String date) {
 			List<Integer> years = Stream.ofNullable(date)
 				.flatMap((text) -> YEAR.matcher(text).results())
-				.map((year) -> Integer.parseInt(year.group(1)) + ((year.group(2) != null) ? 1 : 0))
+				.map((year) -> (year.group("long") != null)
+						? Integer.parseInt(year.group("long")) + ((year.group("double") != null) ? 1 : 0)
+						: Integer.parseInt(year.group("short")))
 				.toList();
 			if (years.isEmpty()) {
 				return UNKNOWN;

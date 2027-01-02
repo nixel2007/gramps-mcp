@@ -94,8 +94,8 @@ class TreeCleanerTests {
 			.willReturn(new Known(RecordType.PERSON, "I0002", "duplicate", "I0002 Lewis"));
 		given(this.editor.changeBy(any(), anyString(), eq(Action.MERGED), any()))
 			.willReturn(ChangeView.ofMany(Action.MERGED, null, null, null, null, null));
-		given(this.history.edits("Person", "person", 1, 1)).willReturn(page(8));
-		given(this.history.edits("Person", "duplicate", 1, 1)).willReturn(page(7));
+		given(this.history.lastEdit("Person", "person")).willReturn(Optional.of(merge(8, null)));
+		given(this.history.lastEdit("Person", "duplicate")).willReturn(Optional.of(merge(7, null)));
 		given(this.history.edit(8)).willReturn(Optional.of(merge(8, "I0003")));
 		given(this.history.edit(7)).willReturn(Optional.of(merge(7, "I0002")));
 
@@ -112,22 +112,19 @@ class TreeCleanerTests {
 			.willReturn(new Known(RecordType.PERSON, "I0002", "duplicate", "I0002 Lewis"));
 		given(this.editor.changeBy(any(), anyString(), eq(Action.MERGED), any()))
 			.willReturn(ChangeView.ofMany(Action.MERGED, null, null, null, null, List.of("Another warning")));
-		given(this.history.edits("Person", "duplicate", 1, 1)).willReturn(page(7));
+		given(this.history.lastEdit("Person", "duplicate")).willReturn(Optional.of(merge(7, null)),
+				Optional.of(merge(7, null)), Optional.empty());
 		given(this.history.edit(7)).willReturn(
 				Optional.of(new GrampsHistory.Edit(7, Instant.EPOCH, "tester", "Merge Person", 300, null)))
 			.willThrow(new ResourceAccessException("Connection reset"));
 
-		for (int i = 0; i < 2; i++) {
+		for (int i = 0; i < 3; i++) {
 			ChangeView merged = this.cleaner.merge("I0001", "I0002");
 
 			assertThat(merged.deleted()).containsExactly("I0002 Lewis");
 			assertThat(merged.warnings()).hasSize(2).contains("Another warning").last().asString()
 				.contains("may have been deleted");
 		}
-	}
-
-	private static GrampsHistory.Page page(int number) {
-		return new GrampsHistory.Page(1, List.of(merge(number, null)));
 	}
 
 	private static GrampsHistory.Edit merge(int number, String deleted) {

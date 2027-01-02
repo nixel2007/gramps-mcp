@@ -117,8 +117,7 @@ class TreeHistoryTests {
 				Map.of("gramps_id", "I0001", "lds_ord_list", List.of()));
 		RecordChange deletion = new RecordChange("Family", "family", Map.of("gramps_id", "F0001"), null);
 		given(this.history.edit(7)).willReturn(Optional.of(edit(7, 1, List.of(change))));
-		given(this.history.edits("Family", "family", 1, 1))
-			.willReturn(new GrampsHistory.Page(1, List.of(edit(9, 1, List.of(deletion)))));
+		given(this.history.lastEdit("Family", "family")).willReturn(Optional.of(edit(9, 1, List.of(deletion))));
 
 		assertThatIllegalStateException().isThrownBy(() -> this.treeHistory.undo(7))
 			.withMessageContaining("F0001 in edit 9");
@@ -134,8 +133,8 @@ class TreeHistoryTests {
 				Map.of("gramps_id", "I0001", "note_list", List.of("note"), "tag_list", List.of("tag")),
 				Map.of("gramps_id", "I0001", "note_list", List.of(), "tag_list", List.of()));
 		given(this.history.edit(7)).willReturn(Optional.of(edit(7, 1, List.of(change))));
-		given(this.history.edits("Note", "note", 1, 1)).willReturn(new GrampsHistory.Page(0, List.of()));
-		given(this.history.edits("Tag", "tag", 1, 1)).willReturn(new GrampsHistory.Page(0, List.of()));
+		given(this.history.lastEdit("Note", "note")).willReturn(Optional.empty());
+		given(this.history.lastEdit("Tag", "tag")).willReturn(Optional.empty());
 
 		assertThatIllegalStateException().isThrownBy(() -> this.treeHistory.undo(7))
 			.withMessageContaining("Nothing is undone")

@@ -23,6 +23,11 @@ public class DuplicateFinder {
 
 	private static final int PAGE_SIZE = 20;
 
+	/**
+	 * To find a page, all the pairs before it are kept in the memory.
+	 */
+	private static final int MAX_PAGE = 500;
+
 	private final TreeReader reader;
 
 	DuplicateFinder(TreeReader reader) {
@@ -35,6 +40,10 @@ public class DuplicateFinder {
 	public DuplicatesView find(String text, int page) {
 		if (page < 1) {
 			throw new IllegalArgumentException("Pages are counted from 1.");
+		}
+		if (page > MAX_PAGE) {
+			throw new IllegalArgumentException("Only the first " + MAX_PAGE + " pages can be read, the most likely "
+					+ "pairs are there. Give a person to find the duplicates of this one.");
 		}
 		String wanted = (text != null) ? this.reader.find(text, RecordType.PERSON).record() : null;
 		List<Likeness.Person> everybody = this.reader.everybody().stream().map(Likeness.Person::new).toList();

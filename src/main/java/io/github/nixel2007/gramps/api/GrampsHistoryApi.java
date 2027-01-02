@@ -28,11 +28,12 @@ interface GrampsHistoryApi {
 
 	/**
 	 * @param kind the class of the record in Gramps, for example Person
+	 * @param content whether to send the record before and after the changes
 	 */
-	@GetExchange("/history/objects/{kind}/{handle}?sort=-id&old=1&new=1")
-	ResponseEntity<List<Change>> changesOf(@RequestHeader(HttpHeaders.AUTHORIZATION) String authorization,
-			@PathVariable String kind, @PathVariable String handle, @RequestParam int page,
-			@RequestParam int pagesize);
+	@GetExchange("/history/objects/{kind}/{handle}?sort=-id")
+	List<Change> changesOf(@RequestHeader(HttpHeaders.AUTHORIZATION) String authorization, @PathVariable String kind,
+			@PathVariable String handle, @RequestParam int page, @RequestParam int pagesize,
+			@RequestParam("old") boolean content, @RequestParam("new") boolean sameContent);
 
 	/**
 	 * @param content whether to send the records before and after the edit
@@ -67,7 +68,8 @@ interface GrampsHistoryApi {
 	 * @param objClass a number instead of a name means a link between records, not a record
 	 * @param transType 0 for a new record, 1 for an edited one, 2 for a deleted one
 	 * @param oldData the record before the change, or a list for a link
-	 * @param connection null inside a transaction, as well as the transaction ID
+	 * @param transactionId null inside a transaction, or if the change belongs to none
+	 * @param connection null inside a transaction
 	 */
 	record Change(String objClass, String objHandle, int transType, Object oldData, Object newData,
 			Integer transactionId, Connection connection, double timestamp) {

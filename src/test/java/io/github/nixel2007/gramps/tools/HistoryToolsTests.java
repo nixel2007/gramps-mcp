@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Stream;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.jayway.jsonpath.DocumentContext;
 import io.github.nixel2007.gramps.FakeGramps;
 import org.junit.jupiter.api.Test;
@@ -209,6 +210,48 @@ class HistoryToolsTests extends LiveToolsTest {
 		assertThat(undo(takingOff).<String>read("$.action")).isEqualTo("UNDONE");
 	}
 
+	/**
+	 * Gramps may save a record several times in one edit, a merge for example.
+	 */
+	@Test
+	void recordSavedTwiceInOneEditIsListedOnce() throws Exception {
+		Map<String, Object> record = send(HttpMethod.POST, "/notes/", Map.of("_class", "Note", "text", text("0")))
+			.current();
+		String note = record.get("gramps_id").toString();
+		for (int i = 0; i < 11; i++) {
+			Map<String, Object> first = withText(record, i + "a");
+			Map<String, Object> second = withText(record, String.valueOf(i + 1));
+			send(HttpMethod.POST, "/transactions/", List.of(update(record, first), update(first, second)));
+			record = second;
+		}
+
+		DocumentContext latest = read("get_history", "record", note);
+		DocumentContext oldest = change("get_history", "{\"record\": \"" + note + "\", \"page\": 2}");
+
+		assertThat(latest.<Integer>read("$.total")).isEqualTo(12);
+		assertThat(latest.<List<Integer>>read("$.edits[*].number")).hasSize(10).doesNotHaveDuplicates();
+		assertThat(latest.<List<Map<String, Object>>>read("$.edits[0].records[*].changes[*]"))
+			.containsExactly(Map.of("field", "text", "before", "10", "after", "11"));
+		assertThat(oldest.<List<Map<String, Object>>>read("$.edits[0].records[*].changes[*]"))
+			.containsExactly(Map.of("field", "text", "before", "0", "after", "1"));
+		assertThat(oldest.<List<String>>read("$.edits[*].records[*].action")).containsExactly("CHANGED", "CREATED");
+	}
+
+	private static Map<String, Object> withText(Map<String, Object> note, String text) {
+		Map<String, Object> changed = new HashMap<>(note);
+		changed.put("text", text(text));
+		return changed;
+	}
+
+	private static Map<String, Object> text(String text) {
+		return Map.of("_class", "StyledText", "string", text, "tags", List.of());
+	}
+
+	private static Map<String, Object> update(Map<String, Object> before, Map<String, Object> after) {
+		return Map.of("type", "update", "_class", before.get("_class"), "handle", before.get("handle"), "old", before,
+				"new", after);
+	}
+
 	private static Map<String, Object> tag() {
 		return Map.of("_class", "Tag", "name", "Метка " + UUID.randomUUID(), "color", "#000000", "priority", 0);
 	}
@@ -234,16 +277,21 @@ class HistoryToolsTests extends LiveToolsTest {
 	 * Does what the tools do not do.
 	 * @return the handle
 	 */
-	private String saved(HttpMethod method, String path, Map<String, Object> record) {
+	private static String saved(HttpMethod method, String path, Map<String, Object> record) {
+		return send(method, path, record).handle();
+	}
+
+	private static Saved send(HttpMethod method, String path, Object body) {
 		return gramps().method(method)
 			.uri(path)
-			.body(record)
+			.body(body)
 			.retrieve()
-			.body(new ParameterizedTypeReference<List<Map<String, Object>>>() {
+			.body(new ParameterizedTypeReference<List<Saved>>() {
 			})
-			.getFirst()
-			.get("handle")
-			.toString();
+			.getFirst();
+	}
+
+	private record Saved(String handle, @JsonProperty("new") Map<String, Object> current) {
 	}
 
 	private static RestClient gramps() {

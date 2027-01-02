@@ -249,11 +249,8 @@ public class TreeCleaner {
 	 */
 	private List<String> deletedByMerge(Known gone) {
 		try {
-			int number = this.history.edits(RecordChange.kind(gone.type()), gone.handle(), 1, 1)
-				.edits()
-				.getFirst()
-				.number();
-			List<RecordChange> deleted = this.history.edit(number)
+			List<RecordChange> deleted = this.history.lastEdit(RecordChange.kind(gone.type()), gone.handle())
+				.flatMap((last) -> this.history.edit(last.number()))
 				.map(GrampsHistory.Edit::records)
 				.stream()
 				.flatMap(List::stream)

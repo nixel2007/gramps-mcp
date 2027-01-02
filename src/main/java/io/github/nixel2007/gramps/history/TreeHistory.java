@@ -247,11 +247,9 @@ public class TreeHistory {
 		List<Edit> deletions = new ArrayList<>();
 		List<String> unknown = new ArrayList<>();
 		for (Missing record : missing) {
-			List<Edit> last = this.history.edits(record.kind(), record.handle(), 1, 1).edits();
-			deletions.addAll(last);
-			if (last.isEmpty()) {
-				unknown.add(new RecordChange(record.kind(), record.handle(), null, null).label());
-			}
+			this.history.lastEdit(record.kind(), record.handle())
+				.ifPresentOrElse(deletions::add, () -> unknown
+					.add(new RecordChange(record.kind(), record.handle(), null, null).label()));
 		}
 		if (unknown.isEmpty()) {
 			return named(deletions) + ". Undo the deletions first.";
@@ -278,7 +276,7 @@ public class TreeHistory {
 	private String laterEdits(Edit edit) {
 		return named(edit.records()
 			.stream()
-			.flatMap((change) -> this.history.edits(change.kind(), change.handle(), 1, 1).edits().stream())
+			.flatMap((change) -> this.history.lastEdit(change.kind(), change.handle()).stream())
 			.filter((last) -> last.number() > edit.number())
 			.limit(MAX_NAMED)
 			.toList());

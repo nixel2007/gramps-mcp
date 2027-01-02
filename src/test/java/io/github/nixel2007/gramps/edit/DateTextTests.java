@@ -26,6 +26,11 @@ class DateTextTests {
 	}
 
 	@Test
+	void dayWithoutMonthIsNotTakenForMonth() {
+		assertThat(DateText.text(Map.of("dateval", List.of(12, 0, 1900, false)))).isEqualTo("1900-00-12");
+	}
+
+	@Test
 	void dateInWordsStaysInWords() {
 		assertThat(DateText.text(Map.of("modifier", 6, "text", "весной", "dateval", List.of(0, 0, 0, false))))
 			.isEqualTo("весной");

@@ -1,7 +1,9 @@
 package io.github.nixel2007.gramps.tools;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import com.jayway.jsonpath.DocumentContext;
@@ -59,8 +61,12 @@ class CleanupToolsTests extends LiveToolsTest {
 	void emptyFamilyGoesWithItsLastPerson() throws Exception {
 		String father = person("Иван", "Лишний");
 		String family = create("create_family", "{\"father\": \"" + father + "\"}");
+		String note = create("add_note", "{\"text\": \"О семье\", \"attachTo\": [" + quoted(family) + "]}");
 
-		assertThat(delete(true, father).<List<String>>read("$.deleted")).containsExactly(father, family);
+		DocumentContext deleted = delete(true, father);
+
+		assertThat(deleted.<List<String>>read("$.deleted")).containsExactly(father, family);
+		assertThat(deleted.<List<String>>read("$.unused")).containsExactly(note);
 	}
 
 	@Test
@@ -201,14 +207,24 @@ class CleanupToolsTests extends LiveToolsTest {
 	void wholeTreeIsSearchedForLikelyPairsOnly() throws Exception {
 		String surname = surname();
 		String person = personNamed("Фёдор", surname, "MALE", "1733");
-		personNamed("Фёдор", surname, "MALE", "1733");
+		String second = personNamed("Фёдор", surname, "MALE", "1733");
 		String undated = person("Фёдор", surname);
 
-		DocumentContext found = change("find_duplicates", "{}");
+		List<Map<String, Map<String, String>>> pairs = new ArrayList<>();
+		int total;
+		int page = 1;
+		do {
+			DocumentContext found = change("find_duplicates", "{\"page\": " + page + "}");
+			assertThat(found.<Integer>read("$.page")).isEqualTo(page++);
+			total = found.read("$.total");
+			pairs.addAll(found.<List<Map<String, Map<String, String>>>>read("$.pairs[*]['first', 'second']"));
+		}
+		while (pairs.size() < total);
 
-		assertThat(found.<Integer>read("$.total")).isPositive();
-		assertThat(found.<Integer>read("$.page")).isEqualTo(1);
-		assertThat(found.jsonString()).doesNotContain(undated);
+		assertThat(pairs).extracting((pair) -> Set.of(pair.get("first").get("person"), pair.get("second").get("person")))
+			.doesNotHaveDuplicates()
+			.contains(Set.of(person, second))
+			.noneMatch((pair) -> pair.contains(undated));
 		assertThat(read("find_duplicates", "person", person).<List<String>>read("$.pairs[*].second.person"))
 			.hasSize(2)
 			.contains(undated);

@@ -4,12 +4,14 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 import io.github.nixel2007.gramps.api.GrampsEdits;
 import io.github.nixel2007.gramps.api.GrampsHistory;
 import io.github.nixel2007.gramps.api.GrampsHistory.Edit;
 import io.github.nixel2007.gramps.api.GrampsTree;
 import io.github.nixel2007.gramps.api.RecordChange;
+import io.github.nixel2007.gramps.api.RecordType;
 import io.github.nixel2007.gramps.edit.ChangeView;
 import io.github.nixel2007.gramps.edit.TreeEditor;
 import io.github.nixel2007.gramps.history.HistoryView.EditView;
@@ -80,6 +82,24 @@ class TreeHistoryTests {
 			.isEqualTo("Tag Done");
 		ChangeView undone = this.treeHistory.undo(7);
 		assertThat(undone.alsoChanged()).containsExactly("Tag To do");
+	}
+
+	/**
+	 * After the undo the record cannot be read by the ID that it had before.
+	 */
+	@Test
+	void changeOfIdIsUndone() {
+		RecordChange change = new RecordChange("Source", "source", Map.of("gramps_id", "S0001", "title", "Book"),
+				Map.of("gramps_id", "S0002", "title", "Book"));
+		given(this.history.edit(7)).willReturn(Optional.of(edit(7, 1, List.of(change))));
+		given(this.reader.labels(RecordType.SOURCE, Set.of("source"))).willReturn(Map.of("source", "S0002 Book"));
+		given(this.history.undo(7))
+			.willReturn(Optional.of(List.of(new RecordChange("Source", "source", change.after(), change.before()))));
+
+		ChangeView undone = this.treeHistory.undo(7);
+
+		assertThat(undone).isNotNull();
+		assertThat(undone.alsoChanged()).containsExactly("S0001 Book");
 	}
 
 	private static Edit edit(int number, int size, List<RecordChange> records) {

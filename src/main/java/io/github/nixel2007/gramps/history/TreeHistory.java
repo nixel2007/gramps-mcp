@@ -1,6 +1,9 @@
 package io.github.nixel2007.gramps.history;
 
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Objects;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 import io.github.nixel2007.gramps.api.GrampsEdits;
@@ -113,8 +116,10 @@ public class TreeHistory {
 					+ ": Gramps Web does not know the records before and after it.");
 		}
 		this.edits.requireEditor();
+		requireNotUsed(edit);
+		requireLinkedRecords(edit);
 		RecordChange change = edit.records().getFirst();
-		if (edit.records().size() == 1 && action(change) == Action.CHANGED && change.type() != null) {
+		if (edit.records().size() == 1 && isReadable(change)) {
 			return this.editor.changeBy(change.type(), change.grampsId(), Action.UNDONE, () -> undo(edit));
 		}
 		List<RecordChange> done = RecordChange.merged(undo(edit));
@@ -122,6 +127,71 @@ public class TreeHistory {
 		return ChangeView.ofMany(Action.UNDONE, names.records(done.stream().filter(RecordChange::isGone)),
 				names.records(done.stream().filter(RecordChange::isNew)),
 				names.records(done.stream().filter((one) -> action(one) == Action.CHANGED)), null, null);
+	}
+
+	/**
+	 * @return whether the record can be read by the same ID before and after the undo
+	 */
+	private boolean isReadable(RecordChange change) {
+		return action(change) == Action.CHANGED && change.type() != null
+				&& Objects.equals(change.before().get("gramps_id"), change.after().get("gramps_id"))
+				&& !this.reader.labels(change.type(), Set.of(change.handle())).isEmpty();
+	}
+
+	/**
+	 * Gramps Web only checks that the records themselves are the same as after the edit. A
+	 * link to a new one changes another record, and it would lead to nowhere.
+	 */
+	private void requireNotUsed(Edit edit) {
+		Set<String> own = edit.records().stream().map(RecordChange::handle).collect(Collectors.toSet());
+		List<String> users = edit.records()
+			.stream()
+			.filter((change) -> change.isNew() && change.type() != null)
+			.collect(Collectors.groupingBy(RecordChange::type,
+					Collectors.mapping(RecordChange::handle, Collectors.toSet())))
+			.entrySet()
+			.stream()
+			.flatMap((created) -> this.reader.users(created.getKey(), created.getValue()).stream())
+			.filter((user) -> !own.contains(user.handle()))
+			.map(Known::record)
+			.distinct()
+			.limit(MAX_NAMED)
+			.toList();
+		if (!users.isEmpty()) {
+			throw new IllegalStateException("Nothing is undone, because other records already use what edit "
+					+ edit.number() + " has created: " + String.join(", ", users)
+					+ ". Delete these links first, or use delete_records.");
+		}
+	}
+
+	/**
+	 * The same the other way round: a link that comes back may lead to a record that has been
+	 * deleted since.
+	 */
+	private void requireLinkedRecords(Edit edit) {
+		RecordLinks links = new RecordLinks();
+		for (RecordChange change : edit.records()) {
+			RecordLinks returning = new RecordLinks();
+			returning.addAll(change.before());
+			RecordLinks present = new RecordLinks();
+			present.addAll(change.after());
+			returning.removeAll(present);
+			returning.handles().forEach(links::add);
+		}
+		links.removeAll(edit.records().stream().map(RecordChange::handle).toList());
+		List<Edit> deletions = links.handles().entrySet().stream().flatMap((linked) -> {
+			Set<String> missing = new LinkedHashSet<>(linked.getValue());
+			missing.removeAll(this.reader.labels(linked.getKey(), linked.getValue()).keySet());
+			return missing.stream()
+				.flatMap((handle) -> this.history.edits(RecordChange.kind(linked.getKey()), handle, 1, 1)
+					.edits()
+					.stream());
+		}).limit(MAX_NAMED).toList();
+		if (!deletions.isEmpty()) {
+			throw new IllegalStateException("Nothing is undone, because edit " + edit.number()
+					+ " had links to records that have been deleted since: " + named(deletions)
+					+ ". Undo the deletions first.");
+		}
 	}
 
 	private List<RecordChange> undo(Edit edit) {
@@ -132,15 +202,21 @@ public class TreeHistory {
 	}
 
 	private String laterEdits(Edit edit) {
-		List<Edit> later = edit.records()
+		return named(edit.records()
 			.stream()
 			.flatMap((change) -> this.history.edits(change.kind(), change.handle(), 1, 1).edits().stream())
 			.filter((last) -> last.number() > edit.number())
 			.limit(MAX_NAMED)
-			.toList();
-		RecordTexts.Texts names = this.texts.of(later.stream().flatMap((last) -> last.records().stream()).toList());
-		return later.stream()
-			.map((last) -> names.record(last.records().getFirst()) + " in edit " + last.number())
+			.toList());
+	}
+
+	/**
+	 * @param edits of one record each
+	 */
+	private String named(List<Edit> edits) {
+		RecordTexts.Texts names = this.texts.of(edits.stream().flatMap((edit) -> edit.records().stream()).toList());
+		return edits.stream()
+			.map((edit) -> names.record(edit.records().getFirst()) + " in edit " + edit.number())
 			.collect(Collectors.joining(", "));
 	}
 

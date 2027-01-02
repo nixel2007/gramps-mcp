@@ -7,6 +7,7 @@ import java.time.InstantSource;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 
@@ -30,7 +31,9 @@ public class UploadLinks {
 
 	private final Map<String, Pending> pending = new ConcurrentHashMap<>();
 
-	private final SecureRandom random = new SecureRandom();
+	private final Set<String> inUse = ConcurrentHashMap.newKeySet();
+
+	private final SecureRandom random= new SecureRandom();
 
 	private final InstantSource clock;
 
@@ -69,16 +72,20 @@ public class UploadLinks {
 	 */
 	<T> T use(String key, Function<Pending, T> upload) {
 		dropExpired();
-		Pending found = this.pending.remove(key);
-		if (found == null) {
+		if (!this.inUse.add(key)) {
 			throw new UnknownUploadLinkException();
 		}
 		try {
-			return upload.apply(found);
+			Pending found = this.pending.get(key);
+			if (found == null) {
+				throw new UnknownUploadLinkException();
+			}
+			T result = upload.apply(found);
+			this.pending.remove(key);
+			return result;
 		}
-		catch (RuntimeException ex) {
-			this.pending.put(key, found);
-			throw ex;
+		finally {
+			this.inUse.remove(key);
 		}
 	}
 

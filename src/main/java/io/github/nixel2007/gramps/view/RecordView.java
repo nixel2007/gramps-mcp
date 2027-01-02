@@ -23,7 +23,7 @@ public record RecordView(String record, RecordType type, @Nullable String kind, 
 		@Nullable String place, @Nullable String description, @Nullable String author, @Nullable String publication,
 		@Nullable String source, @Nullable String page, @Nullable String confidence, @Nullable String coordinates,
 		@Nullable String file, @Nullable String text, @Nullable List<WithinView> within,
-		@Nullable List<String> partOf, @Nullable List<String> repositories,
+		@Nullable List<String> partOf, @Nullable List<KeptInView> repositories,
 		@Nullable List<ParticipantView> participants, @Nullable List<String> sources, @Nullable List<NoteView> notes,
 		@Nullable List<String> media, @Nullable List<String> attributes, @Nullable List<String> links,
 		@Nullable List<String> usedIn, @Nullable Integer usedInTotal) {
@@ -33,6 +33,10 @@ public record RecordView(String record, RecordType type, @Nullable String kind, 
 	 */
 	@JsonInclude(Include.NON_NULL)
 	public record WithinView(String place, @Nullable String date) {
+	}
+
+	@JsonInclude(Include.NON_NULL)
+	public record KeptInView(String repository, @Nullable String callNumber) {
 	}
 
 	/**

@@ -16,7 +16,7 @@
   body { margin: 0; background: transparent; color: var(--text); font: 14px/1.45 var(--font-sans, system-ui, sans-serif); }
   main { padding: 12px 14px; }
   header { display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: baseline; }
-  h1 { margin: 0; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+  strong { font-weight: 600; overflow-wrap: anywhere; }
   .id, .action { color: var(--muted); font-size: 12px; }
   button { margin-left: auto; padding: 4px 0; border: 0; background: none; color: var(--muted); font: inherit; font-size: 12px; text-decoration: underline; cursor: pointer; }
   dl { margin: 8px 0 0; }
@@ -33,7 +33,7 @@
 <body>
 <main hidden>
   <header>
-    <h1></h1><span class="id"></span><span class="action"></span>
+    <strong></strong><span class="id"></span><span class="action"></span>
     <button type="button" hidden></button>
   </header>
   <dl></dl>
@@ -85,8 +85,9 @@
 
   function render() {
     if (!change) return;
-    const [, id, name] = /^(\S+)\s*([^]*)$/.exec(change.record);
-    main.querySelector("h1").textContent = name || id;
+    const [id, ...words] = change.record.split(" ");
+    const name = words.join(" ");
+    main.querySelector("strong").textContent = name || id;
     main.querySelector(".id").textContent = name ? id : "";
     main.querySelector(".action").textContent = texts[change.action] || "";
     open.textContent = texts.open;

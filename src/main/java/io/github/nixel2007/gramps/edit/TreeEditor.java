@@ -3,6 +3,7 @@ package io.github.nixel2007.gramps.edit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
@@ -21,6 +22,7 @@ import org.springframework.core.io.Resource;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
+import org.springframework.web.client.RestClientException;
 
 /**
  * Makes an edit and tells what it has changed.
@@ -39,6 +41,11 @@ public class TreeEditor {
 			List.of(RecordType.NOTE, RecordType.MEDIA), RecordType.CITATION,
 			List.of(RecordType.NOTE, RecordType.MEDIA), RecordType.REPOSITORY, List.of(RecordType.NOTE),
 			RecordType.MEDIA, List.of(RecordType.CITATION, RecordType.NOTE), RecordType.NOTE, List.of());
+
+	/**
+	 * Fields that say nothing new next to the name of a new record.
+	 */
+	private static final Set<String> OWN_NAME = Set.of("record", "type", "person", "family");
 
 	private final TreeReader reader;
 
@@ -96,10 +103,8 @@ public class TreeEditor {
 	 */
 	public ChangeView change(Known record, Kinds kinds, Consumer<Draft> edit) {
 		Object before = this.reader.view(record.type(), record.id());
-		this.edits.change(record.type(), record.handle(), edit);
-		List<Change> made = this.changes.between(before, this.reader.view(record.type(), record.id()));
-		return view(record.type(), record.id(), made.isEmpty() ? Action.UNCHANGED : Action.CHANGED, made, List.of(),
-				kinds);
+		boolean changed = this.edits.change(record.type(), record.handle(), edit);
+		return saved(record.type(), record.id(), changed ? Action.CHANGED : Action.UNCHANGED, before, List.of(), kinds);
 	}
 
 	/**
@@ -107,6 +112,7 @@ public class TreeEditor {
 	 * @param drafts made with {@link #draft}
 	 */
 	public ChangeView changeWith(Known record, List<? extends Draft> drafts, Kinds kinds, Consumer<Draft> edit) {
+		this.edits.requireEditor();
 		this.edits.create(drafts);
 		try {
 			return change(record, kinds, edit);
@@ -126,6 +132,9 @@ public class TreeEditor {
 	 */
 	public ChangeView create(RecordType type, List<? extends Draft> drafts, Kinds kinds, List<Known> others,
 			BiConsumer<Draft, String> link) {
+		if (!others.isEmpty()) {
+			this.edits.requireEditor();
+		}
 		String handle = drafts.getLast().handle;
 		String id = this.edits.create(drafts);
 		try {
@@ -137,7 +146,7 @@ public class TreeEditor {
 			deleteQuietly(drafts, ex);
 			throw ex;
 		}
-		return created(type, id, kinds, others);
+		return saved(type, id, Action.CREATED, null, others, kinds);
 	}
 
 	/**
@@ -156,6 +165,7 @@ public class TreeEditor {
 	 */
 	public ChangeView createMedia(MediaType type, Resource file, String description, Draft.Date date,
 			List<Known> owners) {
+		this.edits.requireEditor();
 		GrampsEdits.Uploaded uploaded = this.edits.upload(type, file);
 		Known item = new Known(RecordType.MEDIA, uploaded.grampsId(), uploaded.handle(), uploaded.grampsId());
 		try {
@@ -168,21 +178,44 @@ public class TreeEditor {
 					(draft) -> attach(draft, item, null)));
 		}
 		catch (RuntimeException ex) {
-			this.edits.delete(RecordType.MEDIA, uploaded.handle());
+			try {
+				this.edits.delete(RecordType.MEDIA, uploaded.handle());
+			}
+			catch (RuntimeException failure) {
+				ex.addSuppressed(failure);
+				throw new IllegalStateException("The file is in the tree as " + uploaded.grampsId()
+						+ ", but it could be neither attached nor deleted. Do not send it again.", ex);
+			}
 			throw ex;
 		}
-		return created(RecordType.MEDIA, uploaded.grampsId(), null, owners);
+		return saved(RecordType.MEDIA, uploaded.grampsId(), Action.CREATED, null, owners, null);
 	}
 
 	/**
-	 * @param others records that got a link to the new one
+	 * Reads the record again to tell what is in the tree now. By this time the edit is made,
+	 * so a failure here is not a failure of the edit.
+	 * @param before null for a new record
+	 * @param others records that got a link to this one
 	 */
-	private ChangeView created(RecordType type, String id, Kinds kinds, List<Known> others) {
-		List<Change> made = this.changes.between(null, this.reader.view(type, id))
-			.stream()
-			.filter((change) -> !change.field().equals("record") && !change.field().equals("type"))
-			.toList();
-		return view(type, id, Action.CREATED, made, others, kinds);
+	private ChangeView saved(RecordType type, String id, Action action, Object before, List<Known> others,
+			Kinds kinds) {
+		List<String> warnings = new ArrayList<>((kinds != null) ? kinds.warnings() : List.of());
+		String record = id;
+		List<Change> made = List.of();
+		try {
+			made = this.changes.between(before, this.reader.view(type, id))
+				.stream()
+				.filter((change) -> before != null || !OWN_NAME.contains(change.field()))
+				.toList();
+			record = this.reader.find(id, type).record();
+		}
+		catch (RestClientException ex) {
+			warnings.add("The edit is saved, do not repeat it. But the record could not be read again: "
+					+ ex.getMessage());
+		}
+		return new ChangeView(record, action, this.grampsUrl + "/" + type.label() + "/" + id, made,
+				others.isEmpty() ? null : others.stream().map(Known::record).toList(),
+				warnings.isEmpty() ? null : warnings);
 	}
 
 	private void deleteQuietly(List<? extends Draft> drafts, RuntimeException reason) {
@@ -194,14 +227,6 @@ public class TreeEditor {
 				reason.addSuppressed(ex);
 			}
 		}
-	}
-
-	private ChangeView view(RecordType type, String id, Action action, List<Change> changes, List<Known> others,
-			Kinds kinds) {
-		List<String> warnings = (kinds != null) ? kinds.warnings() : List.of();
-		return new ChangeView(this.reader.find(id, type).record(), action, this.grampsUrl + "/" + type.label() + "/" + id,
-				changes, others.isEmpty() ? null : others.stream().map(Known::record).toList(),
-				warnings.isEmpty() ? null : warnings);
 	}
 
 	/**

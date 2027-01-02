@@ -12,6 +12,7 @@ import io.github.nixel2007.gramps.edit.ChangeView;
 import io.github.nixel2007.gramps.edit.TreeEditor;
 import io.github.nixel2007.gramps.upload.UploadLinks.UnknownUploadLinkException;
 
+import org.springframework.boot.system.ApplicationTemp;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -41,6 +42,11 @@ class UploadController {
 	private final UploadLinks links;
 
 	private final TreeEditor editor;
+
+	/**
+	 * Only the server itself can look into it.
+	 */
+	private final Path folder = new ApplicationTemp().getDir("uploads").toPath();
 
 	UploadController(UploadLinks links, TreeEditor editor) {
 		this.links = links;
@@ -77,9 +83,9 @@ class UploadController {
 	/**
 	 * Scans are too large to hold in memory, and Gramps Web wants to know the size first.
 	 */
-	private static Path received(InputStream body) {
+	private Path received(InputStream body) {
 		try {
-			Path file = Files.createTempFile("gramps-upload", null);
+			Path file = Files.createTempFile(this.folder, "upload", null);
 			try (OutputStream out = Files.newOutputStream(file)) {
 				long size = 0;
 				byte[] buffer = new byte[64 * 1024];

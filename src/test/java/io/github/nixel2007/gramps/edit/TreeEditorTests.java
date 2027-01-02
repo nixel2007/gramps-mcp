@@ -12,19 +12,28 @@ import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
 import tools.jackson.databind.json.JsonMapper;
 
+import org.springframework.core.io.ByteArrayResource;
+import org.springframework.http.MediaType;
+import org.springframework.web.client.ResourceAccessException;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 
 class TreeEditorTests {
 
 	private final GrampsEdits edits = mock();
 
-	private final TreeEditor editor = new TreeEditor(mock(TreeReader.class), this.edits,
+	private final TreeReader reader = mock();
+
+	private final TreeEditor editor = new TreeEditor(this.reader, this.edits,
 			new Changes(JsonMapper.shared()),
 			new AppProperties("http://localhost", "http://gramps", "secret-1234567890-1234567890", "data"));
 
@@ -48,6 +57,46 @@ class TreeEditorTests {
 		InOrder order = inOrder(this.edits);
 		order.verify(this.edits).delete(RecordType.PERSON, person.handle);
 		order.verify(this.edits).delete(RecordType.EVENT, birth.handle);
+	}
+
+	/**
+	 * Otherwise a contributor, who may only add records, would leave them unlinked.
+	 */
+	@Test
+	void nothingIsCreatedIfTheAccountMayNotLinkIt() {
+		Draft.Note note = TreeEditor.draft(RecordType.NOTE, new Draft.Note());
+		Known person = new Known(RecordType.PERSON, "I0001", "person-handle", "I0001 Lewis");
+		willThrow(new IllegalStateException("only add")).given(this.edits).requireEditor();
+
+		assertThatIllegalStateException().isThrownBy(
+				() -> this.editor.create(RecordType.NOTE, List.of(note), null, List.of(person), (draft, handle) -> {
+				}));
+		assertThatIllegalStateException()
+			.isThrownBy(() -> this.editor.changeWith(person, List.of(note), null, (draft) -> {
+			}));
+		assertThatIllegalStateException().isThrownBy(() -> this.editor.createMedia(MediaType.IMAGE_PNG,
+				new ByteArrayResource(new byte[1]), "Scan", null, List.of()));
+
+		verify(this.edits, never()).create(any());
+		verify(this.edits, never()).upload(any(), any());
+	}
+
+	/**
+	 * Otherwise the agent would repeat an edit that is already made.
+	 */
+	@Test
+	void savedRecordIsReportedEvenIfItCannotBeRead() {
+		given(this.edits.upload(any(), any())).willReturn(new GrampsEdits.Uploaded("handle", "O0001"));
+		given(this.reader.view(any(), any())).willThrow(new ResourceAccessException("timeout"));
+		given(this.reader.find(any(), any())).willThrow(new ResourceAccessException("timeout"));
+
+		ChangeView saved = this.editor.createMedia(MediaType.IMAGE_PNG, new ByteArrayResource(new byte[1]), "Scan",
+				null, List.of());
+
+		assertThat(saved.record()).isEqualTo("O0001");
+		assertThat(saved.action()).isEqualTo(ChangeView.Action.CREATED);
+		assertThat(saved.warnings()).singleElement().asString().contains("is saved").contains("timeout");
+		verify(this.edits, never()).delete(any(), any());
 	}
 
 	@Test

@@ -47,10 +47,6 @@ final class Names {
 		return join(", ", (citation.source() != null) ? citation.source().title() : null, citation.page());
 	}
 
-	static String keptIn(Gramps.Repository repository, Gramps.RepositoryRef ref) {
-		return join(", ", withId(repository.grampsId(), repository.name()), ref.callNumber());
-	}
-
 	static String record(Gramps.Entry entry) {
 		Gramps.Profile profile = entry.profile();
 		if (entry.title() != null && (profile == null || profile.name() == null)) {

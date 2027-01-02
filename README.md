@@ -44,6 +44,7 @@ An edit is refused if somebody else has changed the record at the same moment. W
 | `APP_PUBLIC_URL` | Address of this server as browsers and agents see it, without `/mcp` |
 | `APP_SECRET` | At least 24 random characters, e.g. from `openssl rand -base64 32`. Encrypts the database |
 | `APP_DATA_DIR` | Folder for the database, `./data` by default |
+| `APP_CARDS` | `false` turns off the cards that show what an edit has changed. `true` by default |
 
 The password goes to your Gramps Web and is not stored. The server keeps the token that Gramps Web gives in return, in an encrypted database. If you change your Gramps Web password, the token stops working and the agent asks you to sign in again.
 

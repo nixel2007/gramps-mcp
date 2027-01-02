@@ -6,6 +6,7 @@ import java.util.Map;
 
 import org.springframework.ai.mcp.annotation.McpResource;
 import org.springframework.ai.mcp.annotation.context.MetaProvider;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Component;
 
@@ -15,6 +16,7 @@ import org.springframework.stereotype.Component;
  * answer of the tool as usual.
  */
 @Component
+@ConditionalOnBooleanProperty("app.cards")
 class ChangeCard {
 
 	private static final String URI = "ui://gramps/change";

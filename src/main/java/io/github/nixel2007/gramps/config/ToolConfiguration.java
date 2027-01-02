@@ -14,6 +14,7 @@ import io.modelcontextprotocol.spec.McpSchema.Tool;
 import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.Environment;
 
 /**
  * Changes in the tools that Spring AI makes from the annotated methods.
@@ -22,7 +23,8 @@ import org.springframework.context.annotation.Configuration;
 class ToolConfiguration {
 
 	@Bean
-	static BeanPostProcessor toolAdjustments() {
+	static BeanPostProcessor toolAdjustments(Environment environment) {
+		boolean cards = environment.getRequiredProperty("app.cards", Boolean.class);
 		return new BeanPostProcessor() {
 
 			@Override
@@ -31,7 +33,7 @@ class ToolConfiguration {
 						&& list.stream().allMatch(SyncToolSpecification.class::isInstance)) {
 					return list.stream()
 						.map(SyncToolSpecification.class::cast)
-						.map((tool) -> new SyncToolSpecification(withStrictInput(tool.tool()),
+						.map((tool) -> new SyncToolSpecification(adjusted(tool.tool(), cards),
 								withSingleErrorMessage(tool).callHandler()))
 						.toList();
 				}
@@ -44,12 +46,13 @@ class ToolConfiguration {
 	/**
 	 * The generated schema lets through arguments the tool does not have, so a misspelled
 	 * one would be lost silently, and takes a blank text for a required one.
+	 * @param cards whether the tool stays bound to its card. Nothing else is in the metadata
 	 */
-	private static Tool withStrictInput(Tool tool) {
+	private static Tool adjusted(Tool tool, boolean cards) {
 		Map<String, Object> schema = new LinkedHashMap<>();
 		strict(tool.inputSchema()).forEach((key, value) -> schema.put(key.toString(), value));
 		return new Tool(tool.name(), tool.title(), tool.description(), schema, tool.outputSchema(), tool.annotations(),
-				tool.meta(), tool.icons());
+				cards ? tool.meta() : null, tool.icons());
 	}
 
 	/**

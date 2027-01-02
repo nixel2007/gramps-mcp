@@ -94,6 +94,15 @@ class ReadToolsTests extends FakeGrampsTest {
 	}
 
 	@Test
+	void kindOfAnotherNameIsNotAName() throws Exception {
+		lewisIsInTheTree();
+
+		assertThat(call("get_person", "{\"person\": \"I0044\"}").<java.util.List<String>>read("$.otherNames"))
+			.anyMatch((name) -> name.endsWith("(Other Name)"));
+		assertThat(error("get_person", "{\"person\": \"I0044 Lewis Other\"}")).contains("not Lewis Other");
+	}
+
+	@Test
 	void nameOfOtherRecordsIsCheckedToo() throws Exception {
 		GRAMPS.answer("/events/?gramps_id=E1656", "event-E1656.json");
 		GRAMPS.answer("/citations/", "citations-of-I0044.json");

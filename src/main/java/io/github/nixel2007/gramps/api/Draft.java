@@ -40,6 +40,17 @@ public abstract class Draft extends DraftPart {
 
 		public List<Name> alternateNames;
 
+		/**
+		 * The position of the birth among the events, -1 if there is none. Gramps Web finds
+		 * it itself when a person is changed, but not when one is created.
+		 */
+		public Integer birthRefIndex;
+
+		/**
+		 * The same for the death.
+		 */
+		public Integer deathRefIndex;
+
 	}
 
 	public static class Family extends Draft {

@@ -68,6 +68,25 @@ class EditToolsTests extends ServerTest {
 		assertThat(person.<List<String>>read("$.sources")).containsExactly(citation);
 	}
 
+	/**
+	 * Gramps Web shows the dates next to a name only if the person says which of the events
+	 * is the birth and which is the death.
+	 */
+	@Test
+	void newPersonHasBirthAndDeathRightAway() throws Exception {
+		String family = create("create_family",
+				"{\"father\": \"" + person("Иван", "Пробный") + "\", \"relationship\": \"married\"}");
+
+		create("create_person", """
+				{"givenName": "Егор", "surname": "Пробный", "sex": "MALE", "parents": "%s", "events": [
+				{"type": "Census", "date": "1782"}, {"type": "birth", "date": "1733"},
+				{"type": "Birth", "date": "1735"}, {"type": "Death", "date": "1801"}]}""".formatted(family));
+
+		DocumentContext read = read("get_family", "family", family);
+		assertThat(read.<String>read("$.children[0].birth")).isEqualTo("1733");
+		assertThat(read.<String>read("$.children[0].death")).isEqualTo("1801");
+	}
+
 	@Test
 	void editShowsWhatWasAndWhatIs() throws Exception {
 		String person = person("Егор", "Пробный");

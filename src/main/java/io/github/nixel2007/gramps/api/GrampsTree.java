@@ -5,6 +5,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 
 import io.github.nixel2007.gramps.account.CurrentAccount;
 
@@ -26,10 +27,21 @@ public class GrampsTree {
 	}
 
 	public Gramps.Entry read(RecordId record) {
+		return one(record, (authorization) -> this.api.byId(authorization, record.type().collection(), record.id()));
+	}
+
+	/**
+	 * @return the record without the ones it links to, enough to know its handle and name
+	 */
+	public Gramps.Entry readBriefly(RecordId record) {
+		return one(record,
+				(authorization) -> this.api.briefly(authorization, record.type().collection(), record.id()));
+	}
+
+	private Gramps.Entry one(RecordId record, Function<String, List<Gramps.Entry>> request) {
 		List<Gramps.Entry> found;
 		try {
-			found = this.account
-				.ask((authorization) -> this.api.byId(authorization, record.type().collection(), record.id()));
+			found = this.account.ask(request);
 		}
 		catch (HttpClientErrorException.NotFound ex) {
 			found = List.of();

@@ -4,8 +4,10 @@ A remote [MCP](https://modelcontextprotocol.io) server for [Gramps Web](https://
 
 - **Sign-in is built in.** People sign in with their Gramps Web user name and password on a page of this server, and agents connect through OAuth. No proxy is needed in front of it. Everyone works with the rights of their own account.
 - **Records have names.** A record is always its Gramps ID together with its name, `I0044 Lewis Garner`, in answers and in arguments. If the name does not fit the ID, the call is refused.
+- **You see what has changed.** After an edit, clients that support [MCP Apps](https://modelcontextprotocol.io/extensions/apps/overview) show a card with the old and the new values, read from the tree itself. The card does not ask for confirmation.
+- **Scans go past the model.** An agent asks for a link and sends the file there.
 
-The server can only read the tree so far. Editing and uploading scans come next.
+Merging duplicates, deleting records, history and undo come next. Until then use Gramps Web for that.
 
 ## Tools
 
@@ -15,6 +17,18 @@ The server can only read the tree so far. Editing and uploading scans come next.
 | `get_person` | A person with events, sources, relatives, notes and files |
 | `get_family` | A family with parents, children and events |
 | `get_record` | An event, a place, a source, a citation, a repository, a note or a media file, and what uses it |
+| `create_person`, `edit_person` | A person, at once with events and parents |
+| `add_name`, `delete_name` | Other names of a person, such as the married one |
+| `create_family`, `edit_family`, `add_to_family`, `remove_from_family` | A family and who is in it |
+| `add_event`, `edit_event` | An event of a person or a family |
+| `create_place`, `edit_place` | A place and the larger places around it, which may depend on the time |
+| `create_repository`, `edit_repository`, `create_source`, `edit_source`, `create_citation`, `edit_citation` | Where a fact comes from |
+| `add_note`, `edit_note` | Notes |
+| `attach`, `detach` | Hangs citations, notes, files and events that are already in the tree on a record |
+| `set_attribute`, `add_link`, `delete_link` | Attributes and links to web pages |
+| `create_upload_link`, `edit_media` | Scans, photos, PDF, audio and video up to 200 MB. A link works once, for 15 minutes |
+
+An edit is refused if somebody else has changed the record at the same moment. What the server does not show, such as tags, addresses or the privacy mark, stays as it was.
 
 ## Settings
 
@@ -91,7 +105,7 @@ Java 25, Spring Boot 4, Spring AI, Spring Authorization Server with [mcp-securit
 ./gradlew build
 ```
 
-`LiveGrampsTests` read a real Gramps Web and are skipped without one. To run them, you need Docker:
+`LiveGrampsTests` and `EditToolsTests` work with a real Gramps Web, change the tree in it and are skipped without one. To run them, you need Docker:
 
 ```sh
 ./scripts/start-test-gramps.sh

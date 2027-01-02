@@ -27,11 +27,9 @@ class ReadToolsTests extends FakeGrampsTest {
 	void toolsAreNamedForPeople() throws Exception {
 		String tools = listTools(this.token).andReturn().getResponse().getContentAsString();
 
-		assertThat(com.jayway.jsonpath.JsonPath.<java.util.List<String>>read(tools, "$.result.tools[*].title"))
+		assertThat(com.jayway.jsonpath.JsonPath.<java.util.List<String>>read(tools,
+				"$.result.tools[?(@.annotations.readOnlyHint == true)].title"))
 			.containsExactlyInAnyOrder("Search the tree", "Read a person", "Read a family", "Read a record");
-		assertThat(com.jayway.jsonpath.JsonPath.<java.util.List<Boolean>>read(tools,
-				"$.result.tools[*].annotations.readOnlyHint"))
-			.containsOnly(true);
 	}
 
 	@Test

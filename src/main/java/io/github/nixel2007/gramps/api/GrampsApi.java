@@ -20,6 +20,13 @@ interface GrampsApi {
 	List<Gramps.Entry> byId(@RequestHeader(HttpHeaders.AUTHORIZATION) String authorization,
 			@PathVariable String collection, @RequestParam("gramps_id") String grampsId);
 
+	/**
+	 * @return the same without the records around it
+	 */
+	@GetExchange("/{collection}/?profile=self")
+	List<Gramps.Entry> briefly(@RequestHeader(HttpHeaders.AUTHORIZATION) String authorization,
+			@PathVariable String collection, @RequestParam("gramps_id") String grampsId);
+
 	@GetExchange("/{collection}/?profile=self")
 	List<Gramps.Entry> byHandles(@RequestHeader(HttpHeaders.AUTHORIZATION) String authorization,
 			@PathVariable String collection, @RequestParam String handles);

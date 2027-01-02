@@ -79,6 +79,9 @@ class PeopleTools {
 		person.citationList.addAll(this.editor.citations(sources));
 		List<Draft.Event> newEvents = this.editor.events(events, kinds);
 		TreeEditor.addEvents(person, newEvents);
+		List<String> eventTypes = newEvents.stream().map((event) -> event.type).toList();
+		person.birthRefIndex = eventTypes.indexOf("Birth");
+		person.deathRefIndex = eventTypes.indexOf("Death");
 		List<Known> families = StringUtils.hasText(parents) ? List.of(this.editor.find(parents, RecordType.FAMILY))
 				: List.of();
 		return this.editor.create(RecordType.PERSON, TreeEditor.with(newEvents, person), kinds, families,

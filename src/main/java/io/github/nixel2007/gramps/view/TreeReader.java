@@ -48,11 +48,10 @@ public class TreeReader {
 		RecordId id = RecordId.parse(text, RecordType.PERSON);
 		Gramps.Entry entry = this.tree.read(id);
 		Gramps.Profile person = entry.profile();
-		List<String> otherNames = Names.others(entry);
-		id.requireName(Names.person(person), otherNames);
+		id.requireName(Names.person(person), Names.others(entry));
 		Map<String, Gramps.Entry> citations = citations(entry);
 		return new PersonView(Names.withId(entry.grampsId(), Names.person(person)), sex(person),
-				Names.orNull(otherNames), events(entry, citations), parents(person),
+				Names.orNull(Names.othersWithKinds(entry)), events(entry, citations), parents(person),
 				Names.orNull(person.families().stream().map((family) -> spouse(family, entry.grampsId())).toList()),
 				sources(entry.citationList(), citations), notes(entry), media(entry), attributes(entry),
 				links(entry));

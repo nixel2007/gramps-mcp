@@ -62,6 +62,13 @@ public record RecordChange(String kind, String handle, Map<String, Object> befor
 	}
 
 	/**
+	 * @return what the record can be called without asking Gramps Web
+	 */
+	public String label() {
+		return this.kind.toLowerCase(Locale.ROOT) + " " + Objects.requireNonNullElse(grampsId(), this.handle);
+	}
+
+	/**
 	 * @return null if this server does not work with such records
 	 */
 	public RecordType type() {

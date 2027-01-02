@@ -3,11 +3,10 @@ package io.github.nixel2007.gramps.cleanup;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
-import java.util.Set;
+import java.util.PriorityQueue;
+import java.util.Queue;
 
 import io.github.nixel2007.gramps.api.RecordType;
 import io.github.nixel2007.gramps.cleanup.DuplicatesView.Pair;
@@ -39,51 +38,87 @@ public class DuplicateFinder {
 		}
 		String wanted = (text != null) ? this.reader.find(text, RecordType.PERSON).record() : null;
 		List<Likeness.Person> everybody = this.reader.everybody().stream().map(Likeness.Person::new).toList();
-		List<Found> found = (wanted != null) ? ofOne(wanted, everybody) : ofAll(everybody);
-		List<Pair> pairs = found.stream()
-			.sorted(Comparator.comparingInt((Found pair) -> pair.likeness().score()).reversed())
+		Best best = new Best((long) page * PAGE_SIZE);
+		if (wanted != null) {
+			compareOne(wanted, everybody, best);
+		}
+		else {
+			compareAll(everybody, best);
+		}
+		List<Pair> pairs = best.found.stream()
+			.sorted(Found.BEST_FIRST)
 			.skip((page - 1L) * PAGE_SIZE)
-			.limit(PAGE_SIZE)
 			.map((pair) -> new Pair(pair.first().view(), pair.second().view(), pair.likeness().reasons()))
 			.toList();
-		return new DuplicatesView(found.size(), page, pairs);
+		return new DuplicatesView(best.total, page, pairs);
 	}
 
-	private static List<Found> ofOne(String wanted, List<Likeness.Person> everybody) {
-		Optional<Likeness.Person> person = everybody.stream()
+	private static void compareOne(String wanted, List<Likeness.Person> everybody, Best best) {
+		everybody.stream()
 			.filter((one) -> wanted.equals(one.view().person()))
-			.findFirst();
-		return person.stream()
-			.flatMap((first) -> everybody.stream()
+			.findFirst()
+			.ifPresent((first) -> everybody.stream()
 				.filter((second) -> second != first)
-				.flatMap((second) -> Found.of(first, second, true).stream()))
-			.toList();
+				.forEach((second) -> best.compare(first, second, true)));
 	}
 
-	private static List<Found> ofAll(List<Likeness.Person> everybody) {
+	private static void compareAll(List<Likeness.Person> everybody, Best best) {
 		Map<String, List<Likeness.Person>> namesakes = new HashMap<>();
 		everybody.forEach((person) -> person.firstNames()
 			.forEach((name) -> namesakes.computeIfAbsent(name, (key) -> new ArrayList<>()).add(person)));
-		List<Found> found = new ArrayList<>();
-		// People with several given names meet each other more than once
-		Set<Set<String>> compared = new HashSet<>();
-		for (List<Likeness.Person> people : namesakes.values()) {
+		namesakes.forEach((name, people) -> {
 			for (int i = 0; i < people.size(); i++) {
-				for (Likeness.Person second : people.subList(i + 1, people.size())) {
-					Found.of(people.get(i), second, false)
-						.filter((pair) -> compared
-							.add(Set.of(pair.first().view().person(), pair.second().view().person())))
-						.ifPresent(found::add);
-				}
+				Likeness.Person first = people.get(i);
+				people.subList(i + 1, people.size())
+					.stream()
+					.filter((second) -> name.equals(commonName(first, second)))
+					.forEach((second) -> best.compare(first, second, false));
 			}
-		}
-		return found;
+		});
 	}
 
-	private record Found(Likeness.Person first, Likeness.Person second, Likeness likeness) {
+	/**
+	 * People with several given names meet each other more than once, but are compared only
+	 * under the first name that they have in common.
+	 */
+	private static String commonName(Likeness.Person first, Likeness.Person second) {
+		return first.firstNames().stream().filter(second.firstNames()::contains).findFirst().orElseThrow();
+	}
 
-		static Optional<Found> of(Likeness.Person first, Likeness.Person second, boolean namesAreEnough) {
-			return Likeness.of(first, second, namesAreEnough).map((likeness) -> new Found(first, second, likeness));
+	/**
+	 * @param number the order in which the pairs were found
+	 */
+	private record Found(Likeness.Person first, Likeness.Person second, Likeness likeness, int number) {
+
+		private static final Comparator<Found> BEST_FIRST = Comparator
+			.comparingInt((Found pair) -> pair.likeness().score())
+			.reversed()
+			.thenComparingInt(Found::number);
+
+	}
+
+	/**
+	 * Counts all pairs, but keeps only the most likely ones: a big tree may have millions.
+	 */
+	private static final class Best {
+
+		private final long wanted;
+
+		private final Queue<Found> found = new PriorityQueue<>(Found.BEST_FIRST.reversed());
+
+		private int total;
+
+		private Best(long wanted) {
+			this.wanted = wanted;
+		}
+
+		private void compare(Likeness.Person first, Likeness.Person second, boolean namesAreEnough) {
+			Likeness.of(first, second, namesAreEnough).ifPresent((likeness) -> {
+				this.found.add(new Found(first, second, likeness, this.total++));
+				if (this.found.size() > this.wanted) {
+					this.found.remove();
+				}
+			});
 		}
 
 	}

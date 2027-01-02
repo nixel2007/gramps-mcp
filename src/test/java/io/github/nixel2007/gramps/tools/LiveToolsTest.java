@@ -9,7 +9,6 @@ import com.jayway.jsonpath.DocumentContext;
 import com.jayway.jsonpath.JsonPath;
 import io.github.nixel2007.gramps.ServerTest;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -18,9 +17,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Edits go to a real Gramps Web, because only it knows which records it accepts. Every
- * test makes its own records: see "Development" in the README.
+ * test makes its own records: see "Development" in the README. JUnit does not inherit
+ * conditions, so each test class needs its own {@code EnabledIfEnvironmentVariable}.
  */
-@EnabledIfEnvironmentVariable(named = "TEST_GRAMPS_URL", matches = ".+")
 abstract class LiveToolsTest extends ServerTest {
 
 	protected String token;

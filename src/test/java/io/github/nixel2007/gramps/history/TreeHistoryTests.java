@@ -15,8 +15,11 @@ import io.github.nixel2007.gramps.api.RecordType;
 import io.github.nixel2007.gramps.edit.ChangeView;
 import io.github.nixel2007.gramps.edit.TreeEditor;
 import io.github.nixel2007.gramps.history.HistoryView.EditView;
+import io.github.nixel2007.gramps.history.HistoryView.EditedView;
 import io.github.nixel2007.gramps.view.TreeReader;
 import org.junit.jupiter.api.Test;
+
+import org.springframework.web.client.ResourceAccessException;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
@@ -120,6 +123,58 @@ class TreeHistoryTests {
 		assertThatIllegalStateException().isThrownBy(() -> this.treeHistory.undo(7))
 			.withMessageContaining("F0001 in edit 9");
 		verify(this.history, never()).undo(anyInt());
+	}
+
+	/**
+	 * The history may be younger than the tree or may have been cleared.
+	 */
+	@Test
+	void linkToRecordThatNobodyKnowsDoesNotComeBack() {
+		RecordChange change = new RecordChange("Person", "person",
+				Map.of("gramps_id", "I0001", "note_list", List.of("note"), "tag_list", List.of("tag")),
+				Map.of("gramps_id", "I0001", "note_list", List.of(), "tag_list", List.of()));
+		given(this.history.edit(7)).willReturn(Optional.of(edit(7, 1, List.of(change))));
+		given(this.history.edits("Note", "note", 1, 1)).willReturn(new GrampsHistory.Page(0, List.of()));
+		given(this.history.edits("Tag", "tag", 1, 1)).willReturn(new GrampsHistory.Page(0, List.of()));
+
+		assertThatIllegalStateException().isThrownBy(() -> this.treeHistory.undo(7))
+			.withMessageContaining("Nothing is undone")
+			.withMessageContaining("note note, tag tag")
+			.withMessageNotContaining("Undo the deletions");
+		verify(this.history, never()).undo(anyInt());
+	}
+
+	@Test
+	void undoIsReportedEvenIfNothingCanBeReadAfterIt() {
+		RecordChange change = new RecordChange("Family", "family", null,
+				Map.of("gramps_id", "F0001", "father_handle", "father"));
+		given(this.history.edit(7)).willReturn(Optional.of(edit(7, 1, List.of(change))));
+		given(this.history.undo(7))
+			.willReturn(Optional.of(List.of(new RecordChange("Family", "family", change.after(), null))));
+		given(this.reader.labels(RecordType.PERSON, Set.of("father")))
+			.willThrow(new ResourceAccessException("Connection reset"));
+
+		ChangeView undone = this.treeHistory.undo(7);
+
+		assertThat(undone.action()).isEqualTo(ChangeView.Action.UNDONE);
+		assertThat(undone.deleted()).containsExactly("family F0001");
+		assertThat(undone.warnings()).singleElement().asString().contains("do not repeat").contains("Connection reset");
+	}
+
+	/**
+	 * The name goes into other tools, which compare it with the name in the tree by words.
+	 */
+	@Test
+	void onlyNotesAreCut() {
+		String title = "Parish register ".repeat(6) + "Saratov";
+		given(this.history.edits(1, 10)).willReturn(new GrampsHistory.Page(1, List.of(edit(7, 2, null))));
+		given(this.history.edit(7)).willReturn(Optional.of(edit(7, 2,
+				List.of(new RecordChange("Source", "source", null, Map.of("gramps_id", "S0001", "title", title)),
+						new RecordChange("Note", "note", null, Map.of("gramps_id", "N0001", "text", title))))));
+
+		assertThat(this.treeHistory.read(null, 1).edits().getFirst().records()).extracting(EditedView::record)
+			.satisfiesExactly((source) -> assertThat(source).isEqualTo("S0001 " + title),
+					(note) -> assertThat(note).startsWith("N0001 Parish").endsWith("…"));
 	}
 
 	@Test

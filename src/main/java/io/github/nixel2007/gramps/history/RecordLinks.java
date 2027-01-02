@@ -35,7 +35,7 @@ final class RecordLinks {
 	/**
 	 * A link to a record in the text of a note.
 	 */
-	private static final Pattern TEXT_LINK = Pattern.compile("gramps://(\\w+)/handle/(\\w+)");
+	private static final Pattern TEXT_LINK = Pattern.compile("gramps://(\\w+)/handle/(.+)");
 
 	private final Map<RecordType, Set<String>> handles = new EnumMap<>(RecordType.class);
 
@@ -45,6 +45,9 @@ final class RecordLinks {
 	 */
 	void addAll(Object part) {
 		if (part instanceof Map<?, ?> fields) {
+			if ("StyledTextTag".equals(fields.get("_class")) && fields.get("value") instanceof String address) {
+				addTextLink(address);
+			}
 			fields.forEach((field, value) -> {
 				RecordType type = FIELDS.get(field);
 				if (type != null) {
@@ -56,13 +59,14 @@ final class RecordLinks {
 		else if (part instanceof Collection<?> parts) {
 			parts.forEach(this::addAll);
 		}
-		else if (part instanceof String text) {
-			Matcher link = TEXT_LINK.matcher(text);
-			if (link.matches()) {
-				Stream.of(RecordType.values())
-					.filter((type) -> RecordChange.kind(type).equals(link.group(1)))
-					.forEach((type) -> add(type, link.group(2)));
-			}
+	}
+
+	private void addTextLink(String address) {
+		Matcher link = TEXT_LINK.matcher(address);
+		if (link.matches()) {
+			Stream.of(RecordType.values())
+				.filter((type) -> RecordChange.kind(type).equals(link.group(1)))
+				.forEach((type) -> add(type, link.group(2)));
 		}
 	}
 

@@ -3,6 +3,7 @@ package io.github.nixel2007.gramps.api;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 import io.github.nixel2007.gramps.account.CurrentAccount;
@@ -63,6 +64,30 @@ class GrampsHistoryTests {
 		});
 	}
 
+	/**
+	 * Somebody edits the record while its history is being read.
+	 */
+	@Test
+	void editMadeMeanwhileDoesNotSpoilThePage() {
+		saved(3, 2, 2, 1);
+		List<Change> before = this.api.changesOf("token", "Note", "note", 1, 100, false, false);
+		List<Change> after = Stream.concat(Stream.of(save(4, 5)), before.stream()).toList();
+		given(this.api.changesOf(any(), eq("Note"), eq("note"), anyInt(), anyInt(), anyBoolean(), anyBoolean()))
+			.willReturn(before)
+			.willAnswer((call) -> page(after, call.getArgument(3), call.getArgument(4)));
+
+		List<GrampsHistory.Edit> edits = this.history.edits("Note", "note", 1, 2).edits();
+
+		assertThat(edits).extracting(GrampsHistory.Edit::number).containsExactly(4, 3);
+	}
+
+	@Test
+	void lastEditIsFoundBehindSavesWithoutOne() {
+		saved(null, null, 7, 6);
+
+		assertThat(this.history.lastEdit("Note", "note").orElseThrow().number()).isEqualTo(7);
+	}
+
 	@Test
 	void recordWithoutHistoryHasNoLastEdit() {
 		saved();
@@ -74,18 +99,20 @@ class GrampsHistoryTests {
 	 * @param transactions of every save, the latest first
 	 */
 	private void saved(Integer... transactions) {
+		List<Change> changes = IntStream.range(0, transactions.length)
+			.mapToObj((i) -> save(transactions[i], transactions.length - i))
+			.toList();
 		given(this.api.changesOf(any(), eq("Note"), eq("note"), anyInt(), anyInt(), anyBoolean(), anyBoolean()))
-			.willAnswer((call) -> {
-				int page = call.getArgument(3);
-				int size = call.getArgument(4);
-				List<Change> changes = new java.util.ArrayList<>();
-				for (int i = 0; i < transactions.length; i++) {
-					int version = transactions.length - i;
-					changes.add(new Change("Note", "note", 1, Map.of("text", version - 1), Map.of("text", version),
-							transactions[i], null, 0));
-				}
-				return changes.stream().skip((page - 1L) * size).limit(size).toList();
-			});
+			.willAnswer((call) -> page(changes, call.getArgument(3), call.getArgument(4)));
+	}
+
+	private static Change save(Integer transaction, int version) {
+		return new Change("Note", "note", 1, Map.of("text", version - 1), Map.of("text", version), transaction, null,
+				0);
+	}
+
+	private static List<Change> page(List<Change> changes, int page, int size) {
+		return changes.stream().skip((page - 1L) * size).limit(size).toList();
 	}
 
 }

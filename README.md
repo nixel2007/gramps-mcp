@@ -32,6 +32,8 @@ A remote [MCP](https://modelcontextprotocol.io) server for [Gramps Web](https://
 
 An edit is not undone if its records have changed since: undo the later ones first. Imports and other edits of more than 200 records can be undone only in Gramps Web. Gramps Web keeps the file of a deleted media record on its disk.
 
+Before a deletion, an undo or a merge of families the server checks the links between records, but Gramps Web cannot check them again in the same transaction. What somebody else links or changes at that very moment is not noticed. `get_history` shows it, and `undo_edit` takes the deletion, the undo or the merge back.
+
 An edit is refused if somebody else has changed the record at the same moment. What the server does not show, such as tags, addresses or the privacy mark, stays as it was.
 
 ## Settings

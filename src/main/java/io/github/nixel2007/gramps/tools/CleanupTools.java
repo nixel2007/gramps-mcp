@@ -28,7 +28,8 @@ class CleanupTools {
 
 	@McpTool(generateOutputSchema = true, name = "delete_records", title = "Delete records",
 			description = "Deletes records of any kinds from the tree. If others link to them, nothing is deleted and "
-					+ "the answer names those others. Names in unused what was attached only to the deleted records: it "
+					+ "the answer names those others, but a link that somebody else adds at the same moment is not "
+					+ "noticed. Names in unused what was attached only to the deleted records: it "
 					+ "stays in the tree. For a record that is there twice use merge_records.",
 			annotations = @McpTool.McpAnnotations(readOnlyHint = false, destructiveHint = true,
 					idempotentHint = false, openWorldHint = false),

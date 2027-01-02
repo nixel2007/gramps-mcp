@@ -236,7 +236,7 @@ record Likeness(int score, List<String> reasons) {
 		 * too, as in 99-01-12, unless they are a day, as in 12 May 1733.
 		 */
 		private static final Pattern YEAR = Pattern
-			.compile("(?<![\\p{L}\\d/-])(\\d{3,4}|\\d{1,2}(?![.,/]| (?!and |to )\\p{L}))(/\\d{1,3})?(?!\\d)");
+			.compile("(?<![\\p{L}\\d/-])(\\d{3,4}|\\d{1,2}(?![.,/]| \\d| (?!and |to )\\p{L}))(/\\d{1,3})?(?!\\d)");
 
 		private static final int EVER = 100_000;
 

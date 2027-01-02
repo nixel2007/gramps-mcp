@@ -26,6 +26,8 @@ public class GrampsHistory {
 	 */
 	public static final int MAX_RECORDS = 200;
 
+	private static final int MAX_ATTEMPTS = 3;
+
 	private final GrampsHistoryApi api;
 
 	private final CurrentAccount account;
@@ -61,10 +63,12 @@ public class GrampsHistory {
 	 * @return edits of one record, the latest first, with this record only
 	 */
 	public Page edits(String kind, String handle, int page, int pageSize) {
+		return edits(kind, handle, page, pageSize, MAX_ATTEMPTS);
+	}
+
+	private Page edits(String kind, String handle, int page, int pageSize, int attempts) {
 		// Gramps Web counts how many times the record was saved, perhaps several times in an edit
-		List<Integer> saves = changes(kind, handle, 1, Integer.MAX_VALUE, false).stream()
-			.map(Change::transactionId)
-			.toList();
+		List<Integer> saves = numbers(changes(kind, handle, 1, Integer.MAX_VALUE, false));
 		List<Integer> numbers = saves.stream().filter(Objects::nonNull).distinct().toList();
 		List<Integer> wanted = numbers.stream().skip((page - 1L) * pageSize).limit(pageSize).toList();
 		if (wanted.isEmpty()) {
@@ -77,8 +81,14 @@ public class GrampsHistory {
 		while (from / size != to / size) {
 			size++;
 		}
+		int start = from - from % size;
+		List<Change> changes = changes(kind, handle, from / size + 1, size, true);
+		if (attempts > 1 && !numbers(changes).equals(saves.stream().skip(start).limit(size).toList())) {
+			// Somebody has just edited the record, and everything has moved
+			return edits(kind, handle, page, pageSize, attempts - 1);
+		}
 		Map<Integer, List<Change>> edits = new LinkedHashMap<>();
-		changes(kind, handle, from / size + 1, size, true).stream()
+		changes.stream()
 			.filter((change) -> wanted.contains(change.transactionId()))
 			.forEach((change) -> edits.computeIfAbsent(change.transactionId(), (key) -> new ArrayList<>()).add(change));
 		return new Page(numbers.size(), edits.values().stream().map(GrampsHistory::ofOneRecord).toList());
@@ -89,10 +99,14 @@ public class GrampsHistory {
 	 * not know the record
 	 */
 	public Optional<Edit> lastEdit(String kind, String handle) {
-		return changes(kind, handle, 1, 1, true).stream()
-			.filter((change) -> change.transactionId() != null)
-			.findFirst()
-			.map((change) -> ofOneRecord(List.of(change)));
+		return edits(kind, handle, 1, 1).edits().stream().findFirst();
+	}
+
+	/**
+	 * @return to which edits the changes belong; null for none
+	 */
+	private static List<Integer> numbers(List<Change> changes) {
+		return changes.stream().map(Change::transactionId).toList();
 	}
 
 	/**

@@ -11,8 +11,11 @@ import io.github.nixel2007.gramps.view.TreeReader.Namesake;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 
 class DuplicateFinderTests {
 
@@ -35,6 +38,17 @@ class DuplicateFinderTests {
 		assertThat(first.total()).isEqualTo(people * (people - 1) / 2);
 		assertThat(first.pairs()).hasSize(20).doesNotHaveDuplicates().doesNotContainAnyElementsOf(second.pairs());
 		assertThat(second.pairs()).hasSize(20);
+	}
+
+	/**
+	 * To find a page, all the pairs before it are kept.
+	 */
+	@Test
+	void farPagesAreRefusedBeforeReading() {
+		assertThatIllegalArgumentException().isThrownBy(() -> this.finder.find(null, 501))
+			.withMessageContaining("500");
+		verify(this.reader, never()).everybody();
+		assertThat(this.finder.find(null, 500).pairs()).isEmpty();
 	}
 
 	@Test

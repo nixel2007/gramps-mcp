@@ -1,7 +1,11 @@
 package io.github.nixel2007.gramps.api;
 
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 
 import io.github.nixel2007.gramps.account.CurrentAccount;
@@ -57,14 +61,55 @@ public class GrampsHistory {
 	 * @return edits of one record, the latest first, with this record only
 	 */
 	public Page edits(String kind, String handle, int page, int pageSize) {
-		ResponseEntity<List<Change>> answer = this.account
-			.ask((authorization) -> this.api.changesOf(authorization, kind, handle, page, pageSize));
-		return new Page(total(answer),
-				answer.getBody()
-					.stream()
-					.map((change) -> new Edit(change.transactionId(), time(change.timestamp()), user(change.connection()),
-							null, 1, List.of(change.toRecordChange())))
-					.toList());
+		// Gramps Web counts how many times the record was saved, perhaps several times in an edit
+		List<Integer> saves = changes(kind, handle, 1, Integer.MAX_VALUE, false).stream()
+			.map(Change::transactionId)
+			.toList();
+		List<Integer> numbers = saves.stream().filter(Objects::nonNull).distinct().toList();
+		List<Integer> wanted = numbers.stream().skip((page - 1L) * pageSize).limit(pageSize).toList();
+		if (wanted.isEmpty()) {
+			return new Page(numbers.size(), List.of());
+		}
+		int from = saves.indexOf(wanted.getFirst());
+		int to = saves.lastIndexOf(wanted.getLast());
+		// The smallest page that has all these saves
+		int size = to - from + 1;
+		while (from / size != to / size) {
+			size++;
+		}
+		Map<Integer, List<Change>> edits = new LinkedHashMap<>();
+		changes(kind, handle, from / size + 1, size, true).stream()
+			.filter((change) -> wanted.contains(change.transactionId()))
+			.forEach((change) -> edits.computeIfAbsent(change.transactionId(), (key) -> new ArrayList<>()).add(change));
+		return new Page(numbers.size(), edits.values().stream().map(GrampsHistory::ofOneRecord).toList());
+	}
+
+	/**
+	 * @return the latest edit of a record, with this record only; empty if the history does
+	 * not know the record
+	 */
+	public Optional<Edit> lastEdit(String kind, String handle) {
+		return changes(kind, handle, 1, 1, true).stream()
+			.filter((change) -> change.transactionId() != null)
+			.findFirst()
+			.map((change) -> ofOneRecord(List.of(change)));
+	}
+
+	/**
+	 * @return how a record was saved, the latest first
+	 */
+	private List<Change> changes(String kind, String handle, int page, int pageSize, boolean content) {
+		return this.account
+			.ask((authorization) -> this.api.changesOf(authorization, kind, handle, page, pageSize, content, content));
+	}
+
+	/**
+	 * @param changes of the same record in the same edit, the latest first
+	 */
+	private static Edit ofOneRecord(List<Change> changes) {
+		Change last = changes.getFirst();
+		return new Edit(last.transactionId(), time(last.timestamp()), user(last.connection()), null, changes.size(),
+				RecordChange.merged(changes.reversed().stream().map(Change::toRecordChange).toList()));
 	}
 
 	/**

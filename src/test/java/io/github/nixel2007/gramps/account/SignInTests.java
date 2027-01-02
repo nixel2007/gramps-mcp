@@ -209,6 +209,18 @@ class SignInTests extends FakeGrampsTest {
 		listTools(accessToken(tokens)).andExpect(status().isUnauthorized());
 	}
 
+	@Test
+	void personCanSignInWhenGrampsHasNewKey() throws Exception {
+		signIn(FakeGramps.USERNAME, FakeGramps.PASSWORD);
+		String token = TestAgent.claude(this.mvc).connect(this.person);
+		GRAMPS.changeKey();
+
+		signIn(FakeGramps.USERNAME, FakeGramps.PASSWORD).andExpect(redirectedUrl("/"));
+
+		listTools(token).andExpect(status().isUnauthorized());
+		listTools(TestAgent.claude(this.mvc).connect(this.person)).andExpect(status().isOk());
+	}
+
 	/**
 	 * Otherwise an agent connects without a password and then cannot read anything.
 	 */

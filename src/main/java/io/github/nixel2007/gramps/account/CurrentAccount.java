@@ -29,7 +29,8 @@ public class CurrentAccount {
 		try {
 			return request.apply("Bearer " + token);
 		}
-		catch (HttpClientErrorException.Unauthorized ex) {
+		catch (HttpClientErrorException.Unauthorized | HttpClientErrorException.UnprocessableContent ex) {
+			// The second one means a token signed with an old key, but also a wrong argument
 			this.accounts.refused(current.getName(), token);
 			return request.apply("Bearer " + this.accounts.accessToken(current.getName()));
 		}

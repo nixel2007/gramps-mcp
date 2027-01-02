@@ -124,7 +124,9 @@ public class GrampsAccounts {
 		try {
 			return oneAtATime(() -> this.api.refresh("Bearer " + refreshToken)).accessToken();
 		}
-		catch (HttpClientErrorException.Forbidden | HttpClientErrorException.Unauthorized ex) {
+		catch (HttpClientErrorException.Forbidden | HttpClientErrorException.Unauthorized
+				| HttpClientErrorException.UnprocessableContent ex) {
+			// The last one means that Gramps Web has a new key and did not sign this token
 			endSession(username, refreshToken);
 			throw new SignedOutException();
 		}

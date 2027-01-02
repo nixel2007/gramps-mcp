@@ -10,14 +10,16 @@ import io.github.nixel2007.gramps.edit.DateText;
 import io.github.nixel2007.gramps.edit.TreeEditor;
 import io.github.nixel2007.gramps.picture.MediaViewer;
 import io.github.nixel2007.gramps.picture.Region;
-import io.github.nixel2007.gramps.upload.UploadLinks;
+import io.github.nixel2007.gramps.transfer.DownloadLinks;
+import io.github.nixel2007.gramps.transfer.SingleUseLinks;
+import io.github.nixel2007.gramps.transfer.UploadLinks;
+import io.github.nixel2007.gramps.view.TreeReader;
 import io.github.nixel2007.gramps.view.TreeReader.Known;
 import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
 import io.modelcontextprotocol.spec.McpSchema.ImageContent;
 
 import org.springframework.ai.mcp.annotation.McpTool;
 import org.springframework.ai.mcp.annotation.McpToolParam;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
@@ -27,25 +29,49 @@ import org.springframework.util.StringUtils;
 @Component
 class FileTools {
 
+	private static final String VALID_FOR = SingleUseLinks.LIFETIME.toMinutes() + " minutes, for one file";
+
 	private final TreeEditor editor;
 
-	private final UploadLinks links;
+	private final TreeReader reader;
+
+	private final UploadLinks uploads;
+
+	private final DownloadLinks downloads;
 
 	private final String publicUrl;
 
 	private final MediaViewer viewer;
 
-	FileTools(TreeEditor editor, UploadLinks links, MediaViewer viewer, AppProperties properties) {
+	FileTools(TreeEditor editor, TreeReader reader, UploadLinks uploads, DownloadLinks downloads, MediaViewer viewer,
+			AppProperties properties) {
 		this.editor = editor;
-		this.links = links;
+		this.reader = reader;
+		this.uploads = uploads;
+		this.downloads = downloads;
 		this.viewer = viewer;
 		this.publicUrl = properties.publicUrl();
 	}
 
-	@McpTool(name = "view_media", title = "Look at a media file",
-			description = "Shows a scan, a photo or a page of a PDF from the tree, the file as it is. If it is too "
-					+ "large for you or your client, limit its size with maxSide. To read handwriting, ask for a part "
-					+ "of it with region: many models see fewer pixels than a whole scan has.",
+	@McpTool(name = "view_media", title = "Look at a media file", description = """
+			Shows you a scan, a photo or a page of a PDF from the tree as an image in the answer.
+
+			Use it to see the picture yourself, for example to read a record or to check a transcription. It needs no \
+			shell. Use create_download_link instead if you need the file itself (to save, convert or send it \
+			elsewhere), for audio and video, and for a file that is too large to look at here.
+
+			How to look:
+			- Without region and maxSide you get the original file, whatever its size.
+			- Many models see fewer pixels than a whole scan has. To read handwriting, look at the page first and \
+			then at its parts with region: they come in the resolution of the original.
+			- If your client refuses the answer as too large, set maxSide or ask for a smaller region.
+
+			Limits:
+			- Only pictures and PDF, one page of a PDF at a time. A page is drawn with 300 dots per inch.
+			- TIFF, pages of a PDF, and everything with region or a smaller maxSide come as JPEG, slightly \
+			compressed.
+			- Rare formats, such as HEIC, come only as they are, and your client may not show them.
+			- A PDF with scans in JPEG2000 is refused. Download it.""",
 			annotations = @McpTool.McpAnnotations(readOnlyHint = true, destructiveHint = false, idempotentHint = true,
 					openWorldHint = false))
 	CallToolResult viewMedia(
@@ -62,6 +88,38 @@ class FileTools {
 			.addTextContent(shown.description())
 			.addContent(ImageContent.builder(shown.content(), shown.type()).build())
 			.build();
+	}
+
+	/**
+	 * @param command saves the file with curl and prints its name
+	 */
+	record DownloadLinkView(String address, String command, String validFor) {
+	}
+
+	@McpTool(generateOutputSchema = true, name = "create_download_link", title = "Create a link to download a file",
+			description = """
+					Gives a link to the original of any file in the tree: a scan, photo, PDF, audio or video.
+
+					Use it if you have a shell and need the file itself: to save, convert or send it elsewhere, or to \
+					work on a large scan with your own tools. Run the command from the answer. You can also give the \
+					link to the person, who opens it in a browser. Use view_media instead if you only want to see a \
+					picture, or if you have no shell or it cannot reach this server.
+
+					Limits:
+					- You do not see the file by this alone: open what you have saved.
+					- You get the whole file, without cutting or scaling.
+					- The link works for one download within 15 minutes. If the download breaks off, the same link \
+					works again.
+					- Whoever has the link gets the file without signing in, so do not publish it.
+					- The server has one minute to take the file from Gramps Web. A very large file may not make it.""",
+			annotations = @McpTool.McpAnnotations(readOnlyHint = true, destructiveHint = false, idempotentHint = false,
+					openWorldHint = false))
+	DownloadLinkView createDownloadLink(
+			@McpToolParam(description = "ID and description of the file, e.g. O0000 scanned birth record",
+					required = true) String media) {
+		String address = this.publicUrl + "/download/"
+				+ this.downloads.create(this.reader.find(media, RecordType.MEDIA));
+		return new DownloadLinkView(address, "curl -fOJ -w '%{filename_effective}\\n' " + address, VALID_FOR);
 	}
 
 	/**
@@ -87,11 +145,9 @@ class FileTools {
 		List<Known> owners = this.editor.find(attachTo);
 		Known file = new Known(RecordType.MEDIA, null, null, "The file");
 		owners.forEach((owner) -> TreeEditor.requireAttachable(file, owner));
-		String key = this.links.create(SecurityContextHolder.getContext().getAuthentication(), description.strip(),
-				DateText.parse((date != null) ? date : ""), owners);
-		String address = this.publicUrl + "/upload/" + key;
-		return new UploadLinkView(address, "curl -T scan.jpg -H 'Content-Type: image/jpeg' " + address,
-				UploadLinks.LIFETIME.toMinutes() + " minutes, for one file");
+		String address = this.publicUrl + "/upload/" + this.uploads
+			.create(new UploadLinks.Upload(description.strip(), DateText.parse((date != null) ? date : ""), owners));
+		return new UploadLinkView(address, "curl -T scan.jpg -H 'Content-Type: image/jpeg' " + address, VALID_FOR);
 	}
 
 	@McpTool(generateOutputSchema = true, name = "edit_media", title = "Edit a media file",

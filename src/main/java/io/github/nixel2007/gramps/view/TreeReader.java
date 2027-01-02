@@ -123,6 +123,13 @@ public class TreeReader {
 		return known(id.type(), entry);
 	}
 
+	/**
+	 * @return all records of this kind with this ID
+	 */
+	public List<Known> withId(RecordType type, String id) {
+		return this.tree.withId(type, id).stream().map((entry) -> known(type, entry)).toList();
+	}
+
 	private static Known known(RecordType type, Gramps.Entry entry) {
 		return new Known(type, entry.grampsId(), entry.handle(), Names.withId(entry.grampsId(), name(type, entry)));
 	}

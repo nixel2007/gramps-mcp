@@ -41,14 +41,24 @@ public class GrampsTree {
 				(authorization) -> this.api.briefly(authorization, record.type().collection(), record.id()));
 	}
 
-	private Gramps.Entry one(RecordId record, Function<String, List<Gramps.Entry>> request) {
-		List<Gramps.Entry> found;
+	/**
+	 * @return records with this ID: nothing in Gramps itself prevents having several
+	 */
+	public List<Gramps.Entry> withId(RecordType type, String id) {
+		return all((authorization) -> this.api.briefly(authorization, type.collection(), id));
+	}
+
+	private List<Gramps.Entry> all(Function<String, List<Gramps.Entry>> request) {
 		try {
-			found = this.account.ask(request);
+			return this.account.ask(request);
 		}
 		catch (HttpClientErrorException.NotFound ex) {
-			found = List.of();
+			return List.of();
 		}
+	}
+
+	private Gramps.Entry one(RecordId record, Function<String, List<Gramps.Entry>> request) {
+		List<Gramps.Entry> found = all(request);
 		if (found.isEmpty()) {
 			throw new IllegalArgumentException("There is no " + record.type().label() + " " + record.id()
 					+ " in the tree. " + hint(record));
